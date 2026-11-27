@@ -1,0 +1,6 @@
+{
+  "name": "STOCK:ON",
+  "description": "전자결재 기반 스마트 재고·물류 관리 사내 ERP 시스템",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
