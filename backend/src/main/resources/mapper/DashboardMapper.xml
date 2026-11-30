@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockon.dashboard.mapper.DashboardMapper">
+  <select id="overview" resultType="com.stockon.dashboard.dto.StockOverview">
+SELECT COALESCE(SUM(CASE WHEN i.is_active=1 THEN 1 ELSE 0 END),0) AS totalSkuCount,
+ COALESCE(SUM(COALESCE(l.qty,0)),0) AS totalStockQty,
+ COALESCE(SUM(COALESCE(l.qty,0)*i.unit_price),0) AS totalInventoryValue
+ FROM items i LEFT JOIN (SELECT item_id,SUM(quantity) qty FROM inventory_lots GROUP BY item_id) l ON l.item_id=i.item_id
+  </select>
+  <select id="lowStock" resultType="com.stockon.dashboard.dto.LowStockItem">
+SELECT i.item_id AS itemId,i.item_code AS sku,i.item_name AS itemName,d.dept_name AS team,i.unit,COALESCE(l.qty,0) AS totalQty,i.safety_stock AS safetyStock
+ FROM items i JOIN departments d ON d.department_id=i.department_id
+ LEFT JOIN (SELECT item_id,SUM(quantity) qty FROM inventory_lots GROUP BY item_id) l ON l.item_id=i.item_id
+ WHERE i.is_active=1 AND COALESCE(l.qty,0) &lt; i.safety_stock ORDER BY i.safety_stock-COALESCE(l.qty,0) DESC,i.item_id
+  </select>
+  <select id="expiring" resultType="com.stockon.dashboard.dto.ExpiringLot">
+SELECT l.lot_id AS id,l.lot_number AS lotNo,i.item_name AS itemName,d.dept_name AS team,i.unit,l.quantity,l.expiration_date AS expiryDate,DATEDIFF(l.expiration_date,#{today}) AS daysLeft
+ FROM inventory_lots l JOIN items i ON i.item_id=l.item_id JOIN departments d ON d.department_id=i.department_id
+ WHERE l.quantity>0 AND l.expiration_date BETWEEN #{today} AND DATE_ADD(#{today},INTERVAL 30 DAY) ORDER BY l.expiration_date,l.lot_id
+  </select>
+  <select id="pending" resultType="com.stockon.dashboard.dto.PendingApprovalDoc">
+SELECT * FROM (
+ SELECT 'PO' AS docType,p.purchase_id AS id,p.request_no AS docNo,d.dept_name AS team,p.request_reason AS title,u.name AS requesterName,p.requested_at AS requestDate,p.status
+ FROM purchase_requests p JOIN departments d ON d.department_id=p.department_id JOIN users u ON u.user_id=p.requester_id WHERE p.status='PENDING'
+ <if test="departmentId != null">AND p.department_id=#{departmentId}</if>
+ UNION ALL
+ SELECT 'OUTBOUND' AS docType,o.outbound_id AS id,o.request_no AS docNo,d.dept_name AS team,o.usage_purpose AS title,u.name AS requesterName,o.requested_at AS requestDate,o.status
+ FROM outbound_requests o JOIN departments d ON d.department_id=o.department_id JOIN users u ON u.user_id=o.requester_id WHERE o.status='PENDING'
+ <if test="departmentId != null">AND o.department_id=#{departmentId}</if>
+ ) docs ORDER BY requestDate DESC,docType,id DESC
+  </select>
+  <select id="monthly" resultType="com.stockon.dashboard.dto.MonthlyStat">
+SELECT DATE_FORMAT(occurred_at,'%Y-%m') AS month,
+ SUM(CASE WHEN movement_type='INBOUND' THEN change_qty ELSE 0 END) AS inboundQty,
+ SUM(CASE WHEN movement_type='OUTBOUND' THEN -change_qty ELSE 0 END) AS outboundQty
+ FROM inventory_movements WHERE occurred_at >= #{start} AND occurred_at &lt; #{end} AND movement_type IN ('INBOUND','OUTBOUND') GROUP BY DATE_FORMAT(occurred_at,'%Y-%m') ORDER BY month
+  </select>
+  <select id="teams" resultType="com.stockon.dashboard.dto.TeamDistribution">
+SELECT d.dept_name AS team,COALESCE(SUM(l.quantity),0) AS qty,COALESCE(SUM(l.quantity*i.unit_price),0) AS value
+ FROM departments d LEFT JOIN items i ON i.department_id=d.department_id LEFT JOIN inventory_lots l ON l.item_id=i.item_id GROUP BY d.department_id,d.dept_name ORDER BY d.department_id
+  </select>
+</mapper>
