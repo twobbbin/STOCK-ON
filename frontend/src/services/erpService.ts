@@ -217,6 +217,9 @@ export const erpService = {
   },
 
   async getDelegations(): Promise<ApiResponse<EmergencyDelegation[]>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      return remoteHttpRequest<EmergencyDelegation[]>(API_ENDPOINTS.DELEGATIONS);
+    }
     const db = loadLocalDatabase();
     return wrapResponse(db.delegations);
   },
@@ -296,6 +299,15 @@ export const erpService = {
     payload: Omit<Supplier, 'id'> & { id?: string },
     actor: User
   ): Promise<ApiResponse<Supplier>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      const endpoint = payload.id
+        ? `${API_ENDPOINTS.SUPPLIERS}/${encodeURIComponent(payload.id)}`
+        : API_ENDPOINTS.SUPPLIERS;
+      return remoteHttpRequest<Supplier>(endpoint, {
+        method: payload.id ? 'PUT' : 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
     const db = loadLocalDatabase();
     if (payload.id) {
       const idx = db.suppliers.findIndex((s) => s.id === payload.id);
@@ -333,6 +345,21 @@ export const erpService = {
     },
     actor: User
   ): Promise<ApiResponse<PurchaseOrder>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      return remoteHttpRequest<PurchaseOrder>(API_ENDPOINTS.PURCHASE_ORDERS, {
+        method: 'POST',
+        body: JSON.stringify({
+          team: payload.team,
+          supplierId: Number(payload.supplierId),
+          expectedDate: payload.expectedDate,
+          note: payload.note,
+          lines: payload.lines.map((l) => ({
+            itemId: Number(l.itemId),
+            orderedQty: l.orderedQty,
+          })),
+        }),
+      });
+    }
     const db = loadLocalDatabase();
     const supplier = db.suppliers.find((s) => s.id === payload.supplierId);
     if (!supplier) throw new Error('유효한 거래처를 선택하세요.');
@@ -405,6 +432,12 @@ export const erpService = {
   },
 
   async cancelPurchaseOrder(poId: string, actor: User): Promise<ApiResponse<PurchaseOrder>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      return remoteHttpRequest<PurchaseOrder>(
+        `${API_ENDPOINTS.PURCHASE_ORDERS}/${encodeURIComponent(poId)}/cancel`,
+        { method: 'PATCH' }
+      );
+    }
     const db = loadLocalDatabase();
     const po = db.purchaseOrders.find((p) => p.id === poId);
     if (!po) throw new Error('발주서를 찾을 수 없습니다.');
@@ -535,6 +568,17 @@ export const erpService = {
     },
     actor: User
   ): Promise<ApiResponse<PurchaseOrder | OutboundRequest>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      return remoteHttpRequest<PurchaseOrder | OutboundRequest>(API_ENDPOINTS.APPROVALS, {
+        method: 'POST',
+        body: JSON.stringify({
+          docType: payload.docType,
+          docId: Number(payload.docId),
+          decision: payload.decision,
+          comment: payload.comment,
+        }),
+      });
+    }
     const db = loadLocalDatabase();
     const activeDelegations = db.delegations.filter(
       (d) =>
@@ -754,6 +798,19 @@ export const erpService = {
     },
     actor: User
   ): Promise<ApiResponse<EmergencyDelegation>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      return remoteHttpRequest<EmergencyDelegation>(API_ENDPOINTS.DELEGATIONS, {
+        method: 'POST',
+        body: JSON.stringify({
+          delegatorId: Number(payload.delegatorId),
+          delegateId: Number(payload.delegateId),
+          startDate: payload.startDate,
+          endDate: payload.endDate,
+          reason: payload.reason,
+          active: payload.active,
+        }),
+      });
+    }
     const db = loadLocalDatabase();
     const delegator = db.users.find((u) => u.id === payload.delegatorId);
     const delegate = db.users.find((u) => u.id === payload.delegateId);
@@ -789,6 +846,12 @@ export const erpService = {
   },
 
   async toggleDelegation(delegationId: string, actor: User): Promise<ApiResponse<EmergencyDelegation>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      return remoteHttpRequest<EmergencyDelegation>(
+        `${API_ENDPOINTS.DELEGATIONS}/${encodeURIComponent(delegationId)}/toggle`,
+        { method: 'PATCH' }
+      );
+    }
     const db = loadLocalDatabase();
     const target = db.delegations.find((d) => d.id === delegationId);
     if (!target) throw new Error('비상대결 설정을 찾을 수 없습니다.');

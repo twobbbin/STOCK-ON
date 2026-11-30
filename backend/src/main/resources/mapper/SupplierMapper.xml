@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stockon.supplier.mapper.SupplierMapper">
+
+    <select id="findAll" resultType="com.stockon.supplier.dto.SupplierDto$Response">
+        SELECT CAST(supplier_id AS CHAR) AS id,
+               supplier_code AS code,
+               supplier_name AS name,
+               business_no,
+               contact_name,
+               contact_phone,
+               email,
+               address,
+               lead_time_days,
+               category,
+               CASE WHEN is_active = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
+        FROM suppliers
+        <where>
+            <if test="status != null and status != ''">
+                AND is_active = CASE WHEN #{status} = 'ACTIVE' THEN 1 ELSE 0 END
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (supplier_code LIKE CONCAT('%', #{keyword}, '%')
+                     OR supplier_name LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+        </where>
+        ORDER BY supplier_id DESC
+    </select>
+
+    <select id="findById" resultType="com.stockon.supplier.dto.SupplierDto$Response">
+        SELECT CAST(supplier_id AS CHAR) AS id,
+               supplier_code AS code,
+               supplier_name AS name,
+               business_no,
+               contact_name,
+               contact_phone,
+               email,
+               address,
+               lead_time_days,
+               category,
+               CASE WHEN is_active = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
+        FROM suppliers
+        WHERE supplier_id = #{supplierId}
+    </select>
+
+    <select id="countByCode" resultType="int">
+        SELECT COUNT(*)
+        FROM suppliers
+        WHERE supplier_code = #{code}
+        <if test="excludeId != null">
+            AND supplier_id != #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO suppliers (
+            supplier_code, supplier_name, business_no, contact_name, contact_phone,
+            email, address, lead_time_days, category, is_active
+        ) VALUES (
+            #{code}, #{name}, #{businessNo}, #{contactName}, #{contactPhone},
+            #{email}, #{address}, #{leadTimeDays}, #{category},
+            CASE WHEN #{status} = 'INACTIVE' THEN 0 ELSE 1 END
+        )
+    </insert>
+
+    <update id="update">
+        UPDATE suppliers
+        SET supplier_code = #{entity.code},
+            supplier_name = #{entity.name},
+            business_no = #{entity.businessNo},
+            contact_name = #{entity.contactName},
+            contact_phone = #{entity.contactPhone},
+            email = #{entity.email},
+            address = #{entity.address},
+            lead_time_days = #{entity.leadTimeDays},
+            category = #{entity.category},
+            is_active = CASE WHEN #{entity.status} = 'INACTIVE' THEN 0 ELSE 1 END
+        WHERE supplier_id = #{supplierId}
+    </update>
+
+    <update id="deactivate">
+        UPDATE suppliers
+        SET is_active = 0
+        WHERE supplier_id = #{supplierId}
+    </update>
+
+</mapper>
