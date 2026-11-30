@@ -6,19 +6,88 @@
 
 <mapper namespace="com.stockon.department.mapper.DepartmentMapper">
 
+    <sql id="departmentColumns">
+        department_id,
+        dept_code,
+        dept_name,
+        is_active,
+        created_at,
+        updated_at
+    </sql>
+
+    <!-- 전체 부서 조회 -->
     <select id="findAll"
             resultType="com.stockon.department.domain.Department">
 
         SELECT
-            department_id,
-            dept_code,
-            dept_name,
-            is_active,
-            created_at,
-            updated_at
+            <include refid="departmentColumns"/>
         FROM departments
         ORDER BY department_id
 
     </select>
+
+    <!-- 부서 상세 조회 -->
+    <select id="findById"
+            resultType="com.stockon.department.domain.Department">
+
+        SELECT
+            <include refid="departmentColumns"/>
+        FROM departments
+        WHERE department_id = #{departmentId}
+
+    </select>
+
+    <!-- 활성 부서 존재 여부 -->
+    <select id="existsActiveById" resultType="boolean">
+
+        SELECT EXISTS (
+            SELECT 1
+            FROM departments
+            WHERE department_id = #{departmentId}
+              AND is_active = 1
+        )
+
+    </select>
+
+    <!-- 부서명 중복 확인 -->
+    <select id="existsByNameExcludingDepartment"
+            resultType="boolean">
+
+        SELECT EXISTS (
+            SELECT 1
+            FROM departments
+            WHERE dept_name = #{deptName}
+              AND department_id != #{departmentId}
+        )
+
+    </select>
+
+    <!-- 소속 활성 사원 수 조회 -->
+    <select id="countActiveUsers" resultType="int">
+
+        SELECT COUNT(*)
+        FROM users
+        WHERE department_id = #{departmentId}
+          AND is_active = 1
+
+    </select>
+
+    <!-- 부서명 수정 -->
+    <update id="updateName">
+
+        UPDATE departments
+        SET dept_name = #{deptName}
+        WHERE department_id = #{departmentId}
+
+    </update>
+
+    <!-- 부서 상태 변경 -->
+    <update id="updateStatus">
+
+        UPDATE departments
+        SET is_active = #{isActive}
+        WHERE department_id = #{departmentId}
+
+    </update>
 
 </mapper>
