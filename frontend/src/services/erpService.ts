@@ -1,3 +1,4 @@
+import type { AdminUser, AdminDepartment, AdminUserInput, AdminAudit, AdminAuditPage } from '../types/erp';
 import { REFERENCE_TODAY } from '../data/mockDatabase';
 import {
   ApiResponse,
@@ -11,8 +12,7 @@ import {
   InventoryHistoryRecord,
   InventoryLot,
   Item,
-  ItemStockSummary,
-  MonthlyStat,
+  DashboardPayload,
   OutboundLine,
   OutboundRequest,
   PurchaseOrder,
@@ -109,54 +109,75 @@ export function getApprovalStatusLabel(status: ApprovalStatus): string {
   return map[status];
 }
 
+type BackendUser = {
+  userId: number; departmentId: number | null; loginId: string;
+  name: string; employeeNo: string; role: keyof typeof backendRoles;
+};
+const backendRoles = {
+  ROLE_STAFF: 'GENERAL_STAFF', ROLE_MANAGER: 'DEPT_MANAGER',
+  ROLE_DIRECTOR: 'EXECUTIVE', ROLE_SYS_ADMIN: 'SYSTEM_ADMIN',
+} as const;
+function clearAuthSession() {
+  sessionStorage.removeItem('stockon_access_token');
+  sessionStorage.removeItem(API_CONFIG.SESSION_KEY);
+}
+
 export const erpService = {
   // ---------------- AUTH & SESSION ----------------
-  async login(email: string, password: string): Promise<ApiResponse<User>> {
-    if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<User>(API_ENDPOINTS.AUTH_LOGIN, {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
+  async login(loginId: string, password: string): Promise<ApiResponse<User>> {
+    clearAuthSession();
+    const result = await remoteHttpRequest<{ accessToken: string }>(API_ENDPOINTS.AUTH_LOGIN, {
+      method: 'POST', body: JSON.stringify({ loginId: loginId.trim(), password }),
+    });
+    sessionStorage.setItem('stockon_access_token', result.data.accessToken);
+    try {
+      const user = await this.restoreSession();
+      if (!user) throw new Error('사용자 인증에 실패했습니다.');
+      return wrapResponse(user, result.message);
+    } catch (error) {
+      clearAuthSession();
+      throw error;
     }
+  },
 
-    const db = loadLocalDatabase();
-    const user = db.users.find(
-      (u) => u.email.toLowerCase() === email.trim().toLowerCase() && u.password === password
-    );
-
-    if (!user) {
-      throw new Error('이메일 또는 비밀번호가 올바르지 않습니다.');
+  async restoreSession(): Promise<User | null> {
+    if (!sessionStorage.getItem('stockon_access_token')) {
+      clearAuthSession();
+      return null;
     }
-    if (user.status !== 'ACTIVE') {
-      throw new Error('비활성화된 계정입니다. 시스템 관리자에게 문의하십시오.');
+    try {
+      const { data } = await remoteHttpRequest<BackendUser>(API_ENDPOINTS.AUTH_ME);
+      let department: TeamName = '전사운영팀';
+      if (data.departmentId !== null) {
+        const res = await remoteHttpRequest<{ deptCode: string }>(`/departments/${data.departmentId}`);
+        const teams: Record<string, BusinessTeam> = { LIVING: '생활용품사업팀', COSMETIC: '화장품사업팀', HEALTH: '건강식품사업팀' };
+        department = teams[res.data.deptCode];
+        if (!department) throw new Error('알 수 없는 부서입니다.');
+      }
+      const role = backendRoles[data.role];
+      if (!role) throw new Error('알 수 없는 권한입니다.');
+      const user: User = {
+        id: String(data.userId), employeeNo: data.employeeNo, name: data.name,
+        email: data.loginId, password: '', role, department,
+        position: getRoleLabel(role), phone: '', status: 'ACTIVE', lastLoginAt: '-', createdAt: '-',
+      };
+      sessionStorage.setItem(API_CONFIG.SESSION_KEY, JSON.stringify(user));
+      return user;
+    } catch (error) {
+      clearAuthSession();
+      throw error;
     }
-
-    user.lastLoginAt = formatNow();
-    appendAuditLog(db, user, '인증/세션', '사내 계정 로그인', user.email, `${getRoleLabel(user.role)} 로그인`);
-    saveLocalDatabase(db);
-    sessionStorage.setItem(API_CONFIG.SESSION_KEY, JSON.stringify(user));
-    return wrapResponse(user, '로그인되었습니다.');
   },
 
   getCurrentSessionUser(): User | null {
     try {
-      const raw = sessionStorage.getItem(API_CONFIG.SESSION_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as User;
-      const db = loadLocalDatabase();
-      return db.users.find((u) => u.id === parsed.id) || parsed;
-    } catch {
-      return null;
-    }
+      if (!sessionStorage.getItem('stockon_access_token')) return null;
+      return JSON.parse(sessionStorage.getItem(API_CONFIG.SESSION_KEY) || 'null') as User | null;
+    } catch { return null; }
   },
 
-  async logout(actor: User | null): Promise<ApiResponse<null>> {
-    if (actor) {
-      const db = loadLocalDatabase();
-      appendAuditLog(db, actor, '인증/세션', '로그아웃', actor.email, '사용자 로그아웃');
-      saveLocalDatabase(db);
-    }
-    sessionStorage.removeItem(API_CONFIG.SESSION_KEY);
+  async logout(_actor: User | null): Promise<ApiResponse<null>> {
+    clearAuthSession();
     return wrapResponse(null);
   },
 
@@ -180,11 +201,19 @@ export const erpService = {
   },
 
   getUserPolicy(role: RoleType): RolePermissionPolicy {
-    const db = loadLocalDatabase();
-    return (
-      db.rolePolicies.find((p) => p.role === role) ||
-      db.rolePolicies[0]
-    );
+    const staff = role === 'GENERAL_STAFF';
+    const manager = role === 'DEPT_MANAGER';
+    const director = role === 'EXECUTIVE';
+    const admin = role === 'SYSTEM_ADMIN';
+    const allowedMenus: RolePermissionPolicy['allowedMenus'] = ['dashboard', 'inventory', 'items'];
+    if (!admin) allowedMenus.push('purchaseOrders', 'outbound', 'history');
+    if (manager || director) allowedMenus.push('approvals');
+    if (manager || director) allowedMenus.push('inbound');
+    if (admin) allowedMenus.push('system');
+    return { role, roleLabel: getRoleLabel(role), description: getRoleLabel(role), allowedMenus,
+      canManageItems: manager, canCreateOrder: staff || manager, canApproveStep1: manager,
+      canApproveFinal: director, canProcessInbound: manager, canAdjustInventory: manager,
+      canManageSystem: admin, teamScopedOnly: staff || manager };
   },
 
   async getDelegations(): Promise<ApiResponse<EmergencyDelegation[]>> {
@@ -204,132 +233,8 @@ export const erpService = {
   },
 
   // ---------------- DASHBOARD ----------------
-  async getDashboardData(user: User): Promise<
-    ApiResponse<{
-      totalSkuCount: number;
-      totalStockQty: number;
-      totalInventoryValue: number;
-      lowStockItems: ItemStockSummary[];
-      expiringLots: Array<InventoryLot & { daysLeft: number }>;
-      pendingApprovalsCount: number;
-      pendingApprovalDocs: Array<{
-        docType: 'PO' | 'OUTBOUND';
-        id: string;
-        docNo: string;
-        team: BusinessTeam;
-        title: string;
-        requesterName: string;
-        requestDate: string;
-        status: ApprovalStatus;
-      }>;
-      monthlyStats: MonthlyStat[];
-      teamDistribution: Array<{ team: BusinessTeam; qty: number; value: number }>;
-    }>
-  > {
-    if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest(API_ENDPOINTS.DASHBOARD_SUMMARY);
-    }
-
-    const db = loadLocalDatabase();
-    const policy = db.rolePolicies.find((p) => p.role === user.role);
-    const scopeTeam =
-      policy?.teamScopedOnly && user.department !== '전사운영팀' ? user.department : null;
-
-    const scopedItems = db.items.filter((i) => !scopeTeam || i.team === scopeTeam);
-    const scopedLots = db.lots
-      .map((l) => ({ ...l, status: computeLotStatus(l) }))
-      .filter((l) => l.quantity > 0 && (!scopeTeam || l.team === scopeTeam));
-
-    const itemSummaries: ItemStockSummary[] = scopedItems.map((item) => {
-      const lotsForItem = scopedLots.filter((l) => l.itemId === item.id);
-      const totalQty = lotsForItem.reduce((acc, l) => acc + l.quantity, 0);
-      const expiryDates = lotsForItem
-        .map((l) => l.expiryDate)
-        .filter((d): d is string => Boolean(d))
-        .sort();
-      return {
-        item,
-        totalQty,
-        lotCount: lotsForItem.length,
-        totalValue: totalQty * item.unitPrice,
-        isBelowSafety: totalQty < item.safetyStock,
-        nearestExpiry: expiryDates[0] || null,
-      };
-    });
-
-    const lowStockItems = itemSummaries.filter((s) => s.isBelowSafety);
-    const expiringLots = scopedLots
-      .filter((l) => l.expiryDate !== null)
-      .map((l) => ({
-        ...l,
-        daysLeft: computeDaysUntil(l.expiryDate) ?? 999,
-      }))
-      .filter((l) => l.daysLeft <= 30)
-      .sort((a, b) => a.daysLeft - b.daysLeft);
-
-    const activeDelegations = this.getActiveDelegationsForUser(user.id);
-    const hasExecDelegation = activeDelegations.some((d) => d.delegatorRole === 'EXECUTIVE');
-    const canSeeApproval = (docStatus: ApprovalStatus, docTeam: BusinessTeam) => {
-      if (docStatus !== 'PENDING_MANAGER' && docStatus !== 'PENDING_EXECUTIVE') return false;
-      if (user.role === 'EXECUTIVE' || user.role === 'SYSTEM_ADMIN') return true;
-      if (hasExecDelegation && docStatus === 'PENDING_EXECUTIVE') return true;
-      if (user.role === 'DEPT_MANAGER') {
-        return docTeam === user.department;
-      }
-      return docTeam === user.department;
-    };
-
-    const poDocs = db.purchaseOrders
-      .filter((po) => canSeeApproval(po.status, po.team))
-      .map((po) => ({
-        docType: 'PO' as const,
-        id: po.id,
-        docNo: po.poNo,
-        team: po.team,
-        title: `${po.supplierName} (${po.lines[0]?.itemName || ''}${po.lines.length > 1 ? ` 외 ${po.lines.length - 1}건` : ''})`,
-        requesterName: po.requesterName,
-        requestDate: po.requestDate,
-        status: po.status,
-      }));
-
-    const outDocs = db.outboundRequests
-      .filter((out) => canSeeApproval(out.status, out.team))
-      .map((out) => ({
-        docType: 'OUTBOUND' as const,
-        id: out.id,
-        docNo: out.outboundNo,
-        team: out.team,
-        title: `${out.destination} (${out.lines[0]?.itemName || ''}${out.lines.length > 1 ? ` 외 ${out.lines.length - 1}건` : ''})`,
-        requesterName: out.requesterName,
-        requestDate: out.requestDate,
-        status: out.status,
-      }));
-
-    const pendingApprovalDocs = [...poDocs, ...outDocs].sort((a, b) =>
-      b.requestDate.localeCompare(a.requestDate)
-    );
-
-    const teams: BusinessTeam[] = ['생활용품사업팀', '화장품사업팀', '건강식품사업팀'];
-    const teamDistribution = teams.map((team) => {
-      const teamSummaries = itemSummaries.filter((s) => s.item.team === team);
-      return {
-        team,
-        qty: teamSummaries.reduce((acc, s) => acc + s.totalQty, 0),
-        value: teamSummaries.reduce((acc, s) => acc + s.totalValue, 0),
-      };
-    });
-
-    return wrapResponse({
-      totalSkuCount: scopedItems.filter((i) => i.status === 'ACTIVE').length,
-      totalStockQty: itemSummaries.reduce((acc, s) => acc + s.totalQty, 0),
-      totalInventoryValue: itemSummaries.reduce((acc, s) => acc + s.totalValue, 0),
-      lowStockItems,
-      expiringLots,
-      pendingApprovalsCount: pendingApprovalDocs.length,
-      pendingApprovalDocs,
-      monthlyStats: db.monthlyStats,
-      teamDistribution,
-    });
+  async getDashboardData(_user: User): Promise<ApiResponse<DashboardPayload>> {
+    return remoteHttpRequest<DashboardPayload>(API_ENDPOINTS.DASHBOARD_SUMMARY);
   },
 
   // ---------------- ITEMS & SUPPLIERS ----------------
@@ -1130,7 +1035,19 @@ export const erpService = {
     return wrapResponse(list);
   },
 
-  // ---------------- SYSTEM ADMIN ----------------
+  // ---------------- LIVE SYSTEM ADMIN ----------------
+  adminUsers: () => remoteHttpRequest<AdminUser[]>(API_ENDPOINTS.SYSTEM_USERS),
+  adminDepartments: () => remoteHttpRequest<AdminDepartment[]>(API_ENDPOINTS.SYSTEM_DEPARTMENTS),
+  adminCreateUser: (body: AdminUserInput & {loginId:string; password:string}) => remoteHttpRequest<AdminUser>(API_ENDPOINTS.SYSTEM_USERS, {method:'POST', body:JSON.stringify(body)}),
+  adminUpdateUser: (id:number, body:AdminUserInput) => remoteHttpRequest<AdminUser>(`/users/${id}`, {method:'PUT',body:JSON.stringify(body)}),
+  adminUserStatus: (id:number,isActive:boolean) => remoteHttpRequest<AdminUser>(`/users/${id}/status`, {method:'PATCH',body:JSON.stringify({isActive})}),
+  adminPassword: (id:number,password:string) => remoteHttpRequest<null>(`/users/${id}/password`, {method:'PATCH',body:JSON.stringify({password})}),
+  adminDepartmentName: (id:number,deptName:string) => remoteHttpRequest<AdminDepartment>(`/departments/${id}`, {method:'PUT',body:JSON.stringify({deptName})}),
+  adminDepartmentStatus: (id:number,isActive:boolean) => remoteHttpRequest<AdminDepartment>(`/departments/${id}/status`, {method:'PATCH',body:JSON.stringify({isActive})}),
+  adminAudits: (filters:URLSearchParams) => remoteHttpRequest<AdminAuditPage>(`/audit-logs?${filters.toString()}`),
+  adminAuditDetail: (id:number) => remoteHttpRequest<AdminAudit>(`/audit-logs/${id}`),
+
+  // ---------------- SYSTEM ADMIN (legacy mock compatibility) ----------------
   async getSystemData(): Promise<
     ApiResponse<{
       users: User[];

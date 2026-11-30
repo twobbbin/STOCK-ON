@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { Lock, Mail } from 'lucide-react';
-import { erpService, getRoleLabel } from '../services/erpService';
+import React, { useState } from 'react';
+import { Lock, UserRound } from 'lucide-react';
+import { erpService } from '../services/erpService';
 import { User } from '../types/erp';
 
 interface LoginViewProps {
@@ -8,35 +8,16 @@ interface LoginViewProps {
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
-  const [email, setEmail] = useState('exec.hq@stockon.co.kr');
-  const [password, setPassword] = useState('stockon1234');
+  const [loginId, setLoginId] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [demoAccounts, setDemoAccounts] = useState<User[]>([]);
-
-  useEffect(() => {
-    erpService.getDemoAccounts().then((res) => setDemoAccounts(res.data));
-  }, []);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const res = await erpService.login(email, password);
-      onLoginSuccess(res.data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '로그인에 실패했습니다.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickLogin = async (account: User) => {
-    setError('');
-    setLoading(true);
-    try {
-      const res = await erpService.login(account.email, account.password);
+      const res = await erpService.login(loginId, password);
       onLoginSuccess(res.data);
     } catch (err) {
       setError(err instanceof Error ? err.message : '로그인에 실패했습니다.');
@@ -82,7 +63,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             <div className="pb-4 border-b border-[#E5E9F0]">
               <h1 className="text-base font-bold text-slate-900">사내 계정 로그인</h1>
               <p className="text-[11px] text-slate-500 mt-1">
-                부여받은 사내 이메일과 비밀번호로 로그인하십시오.
+                부여받은 로그인 ID과 비밀번호로 로그인하십시오.
               </p>
             </div>
 
@@ -94,18 +75,19 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="login-email">
-                  사내 이메일
+                <label className="block text-xs font-medium text-slate-700 mb-1" htmlFor="login-id">
+                  로그인 ID
                 </label>
                 <div className="relative">
-                  <Mail className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <UserRound className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
-                    id="login-email"
-                    type="email"
+                    id="login-id"
+                    type="text"
+                    autoComplete="username"
                     required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@stockon.co.kr"
+                    value={loginId}
+                    onChange={(e) => setLoginId(e.target.value)}
+                    placeholder="로그인 ID 입력"
                     className="w-full pl-8 pr-2.5 py-2 text-xs border border-[#CBD5E1] rounded-[3px] bg-white text-slate-900 focus:outline-none focus:border-[#1B365D] focus:ring-1 focus:ring-[#1B365D]"
                   />
                 </div>
@@ -120,6 +102,7 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
                   <input
                     id="login-password"
                     type="password"
+                    autoComplete="current-password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -144,53 +127,10 @@ export const LoginView: React.FC<LoginViewProps> = ({ onLoginSuccess }) => {
             </div>
           </div>
 
-          {/* Right Account Directory Table */}
           <div className="lg:col-span-7 p-6 sm:p-7 bg-[#FAFBFD]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E5E9F0]">
-              <div>
-                <h2 className="text-xs font-bold text-slate-900">권한·부서별 테스트 계정 바로가기</h2>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  행 클릭 시 해당 권한 계정으로 즉시 접속합니다. (공통 PW: <span className="font-mono">stockon1234</span>)
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-3 border border-[#D5DBE3] rounded-[3px] bg-white overflow-hidden">
-              <table className="w-full text-xs">
-                <thead className="bg-[#F4F6F9] border-b border-[#CBD5E1] text-[11px] text-slate-600">
-                  <tr>
-                    <th className="text-left font-semibold px-3 py-2">성명</th>
-                    <th className="text-left font-semibold px-3 py-2">소속 부서</th>
-                    <th className="text-left font-semibold px-3 py-2">권한</th>
-                    <th className="text-left font-semibold px-3 py-2">계정 이메일</th>
-                    <th className="text-right font-semibold px-3 py-2">접속</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E5E9F0]">
-                  {demoAccounts.map((acc) => (
-                    <tr
-                      key={acc.id}
-                      onClick={() => handleQuickLogin(acc)}
-                      className="hover:bg-[#EDF3FA] cursor-pointer"
-                    >
-                      <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
-                        {acc.name} {acc.position}
-                      </td>
-                      <td className="px-3 py-2 text-slate-600 whitespace-nowrap">{acc.department}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">
-                        <span className="inline-block px-1.5 py-0.5 text-[11px] font-medium bg-[#EDF3FA] text-[#1B365D] border border-[#C6D6EA] rounded-[2px]">
-                          {getRoleLabel(acc.role)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-slate-600">{acc.email}</td>
-                      <td className="px-3 py-2 text-right whitespace-nowrap">
-                        <span className="text-[11px] font-semibold text-[#1B365D]">로그인</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <h2 className="text-sm font-bold text-slate-900">사내 업무 포털 이용 안내</h2>
+            <p className="mt-3 text-xs text-slate-600">시스템 관리자가 발급한 계정으로 로그인하십시오.</p>
+            <p className="mt-2 text-xs text-slate-600">계정 및 비밀번호 문의는 시스템 관리자에게 연락하십시오.</p>
           </div>
         </div>
       </main>

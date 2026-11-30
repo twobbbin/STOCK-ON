@@ -8,13 +8,14 @@ import { ApiResponse, ErpDatabaseState } from '../types/erp';
  */
 export const API_CONFIG = {
   USE_REMOTE_API: import.meta.env.VITE_USE_REMOTE_API === 'true',
-  BASE_URL: import.meta.env.VITE_API_BASE_URL || '/api/v1',
+  BASE_URL: import.meta.env.VITE_API_BASE_URL || '/api',
   STORAGE_KEY: 'stockon_erp_db_v1',
   SESSION_KEY: 'stockon_erp_session_v1',
 };
 
 export const API_ENDPOINTS = {
   AUTH_LOGIN: '/auth/login',
+  AUTH_ME: '/auth/me',
   AUTH_LOGOUT: '/auth/logout',
   DASHBOARD_SUMMARY: '/dashboard/summary',
   ITEMS: '/items',
@@ -27,10 +28,10 @@ export const API_ENDPOINTS = {
   INVENTORY_LOTS: '/inventory/lots',
   INVENTORY_ADJUST: '/inventory/adjust',
   HISTORY: '/history',
-  SYSTEM_USERS: '/system/users',
-  SYSTEM_DEPARTMENTS: '/system/departments',
+  SYSTEM_USERS: '/users',
+  SYSTEM_DEPARTMENTS: '/departments',
   SYSTEM_ROLES: '/system/roles',
-  SYSTEM_AUDIT_LOGS: '/system/audit-logs',
+  SYSTEM_AUDIT_LOGS: '/audit-logs',
 } as const;
 
 export async function remoteHttpRequest<T>(

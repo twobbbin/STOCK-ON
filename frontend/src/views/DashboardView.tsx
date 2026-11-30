@@ -1,43 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { ApprovalStatusBadge } from '../components/common/StatusBadge';
 import { erpService } from '../services/erpService';
-import {
-  ApprovalStatus,
-  BusinessTeam,
-  InventoryLot,
-  ItemStockSummary,
-  MenuKey,
-  MonthlyStat,
-  User,
-} from '../types/erp';
+import { DashboardPayload, MenuKey, User } from '../types/erp';
 
 interface DashboardViewProps {
   user: User;
   onNavigate: (menu: MenuKey) => void;
   refreshTick: number;
 }
-
-type DashboardPayload = {
-  totalSkuCount: number;
-  totalStockQty: number;
-  totalInventoryValue: number;
-  lowStockItems: ItemStockSummary[];
-  expiringLots: Array<InventoryLot & { daysLeft: number }>;
-  pendingApprovalsCount: number;
-  pendingApprovalDocs: Array<{
-    docType: 'PO' | 'OUTBOUND';
-    id: string;
-    docNo: string;
-    team: BusinessTeam;
-    title: string;
-    requesterName: string;
-    requestDate: string;
-    status: ApprovalStatus;
-  }>;
-  monthlyStats: MonthlyStat[];
-  teamDistribution: Array<{ team: BusinessTeam; qty: number; value: number }>;
-};
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   user,
@@ -47,9 +17,28 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
 
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const policy = erpService.getUserPolicy(user.role);
+  const canOpen = (menu: MenuKey) => policy.allowedMenus.includes(menu);
+  const navigate = (menu: MenuKey) => { if (canOpen(menu)) onNavigate(menu); };
+
   useEffect(() => {
-    erpService.getDashboardData(user).then((res) => setData(res.data));
-  }, [user, refreshTick]);
+    let cancelled = false;
+    setData(null);
+    setError(null);
+    erpService.getDashboardData(user)
+      .then((res) => { if (!cancelled) setData(res.data); })
+      .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : '조회에 실패했습니다.'); });
+    return () => { cancelled = true; };
+  }, [user, refreshTick, retry]);
+
+  if (error) return (
+    <div role="alert" className="bg-white border border-[#D5DBE3] p-4 rounded-[3px] text-sm">
+      <p>대시보드 조회 실패: {error}</p>
+      <button className="mt-3 text-[#1B365D] underline" onClick={() => setRetry(n => n + 1)}>다시 시도</button>
+    </div>
+  );
 
   if (!data) {
     return (
@@ -64,6 +53,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     );
   }
 
+  const netQty = data.monthlyStats.reduce((sum, m) => sum + m.inboundQty - m.outboundQty, 0);
   const maxChartQty = Math.max(
     100,
     ...data.monthlyStats.flatMap((m) => [m.inboundQty, m.outboundQty])
@@ -81,35 +71,35 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div>
           <h2 className="text-sm font-bold text-slate-900">물류·재고 운영 현황</h2>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            기준일 2026-11-25 ·{' '}
+            기준일 {data.referenceDate} ·{' '}
             {user.role === 'EXECUTIVE' || user.role === 'SYSTEM_ADMIN'
-              ? '전사 통합 기준'
-              : `${user.department} 기준`}
+              ? '전사 재고 · 전사 결재 문서'
+              : `전사 재고 · ${user.department} 결재 문서`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        {policy.canCreateOrder && <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => onNavigate('purchaseOrders')}
+            onClick={() => navigate('purchaseOrders')}
             className="px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-slate-700 rounded-[3px] hover:bg-[#F3F5F8] whitespace-nowrap"
           >
             발주 요청 작성
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('outbound')}
+            onClick={() => navigate('outbound')}
             className="px-3 py-1.5 text-xs font-medium bg-[#1B365D] text-white rounded-[3px] hover:bg-[#142947] whitespace-nowrap"
           >
             출고 요청 작성
           </button>
-        </div>
+        </div>}
       </div>
 
       {/* 4 Compact ERP KPI Cells */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-white border border-[#D5DBE3] rounded-[3px] divide-y sm:divide-y-0 sm:divide-x divide-[#D5DBE3]">
         <button
           type="button"
-          onClick={() => onNavigate('inventory')}
+          onClick={() => navigate('inventory')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
         >
           <div className="text-[11px] font-medium text-slate-500">전체 재고 현황</div>
@@ -126,7 +116,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigate('inventory')}
+          onClick={() => navigate('inventory')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
         >
           <div className="text-[11px] font-medium text-slate-500">안전재고 부족</div>
@@ -142,14 +132,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div className="mt-1 text-[11px] text-slate-600 truncate">
             {data.lowStockItems.length > 0
-              ? `발주 검토 필요 (${data.lowStockItems[0].item.sku})`
+              ? `발주 검토 필요 (${data.lowStockItems[0].sku})`
               : '안전재고 기준 충족'}
           </div>
         </button>
 
         <button
           type="button"
-          onClick={() => onNavigate('inventory')}
+          onClick={() => navigate('inventory')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
         >
           <div className="text-[11px] font-medium text-slate-500">유효기간 임박 (30일 이내)</div>
@@ -172,7 +162,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <button
           type="button"
-          onClick={() => onNavigate('approvals')}
+          onClick={() => navigate('approvals')}
+          disabled={!canOpen('approvals')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
         >
           <div className="text-[11px] font-medium text-slate-500">결재 대기 문서</div>
@@ -183,7 +174,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span className="text-[11px] text-slate-500">건 대기중</span>
           </div>
           <div className="mt-1 text-[11px] text-[#1B365D] font-medium">
-            전자결재 대기함 바로가기
+            {canOpen("approvals") ? "전자결재 대기함 바로가기" : "조회 전용"}
           </div>
         </button>
       </div>
@@ -241,12 +232,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       )}
                       <div className="flex items-end gap-1 h-full w-full justify-center">
                         <div
-                          style={{ height: `${Math.max(4, inHeightPct)}%` }}
+                          style={{ height: `${stat.inboundQty === 0 ? 0 : inHeightPct}%` }}
                           className="w-5 sm:w-6 bg-[#1B365D] hover:bg-[#142947]"
                           title={`입고 ${stat.inboundQty}`}
                         />
                         <div
-                          style={{ height: `${Math.max(4, outHeightPct)}%` }}
+                          style={{ height: `${stat.outboundQty === 0 ? 0 : outHeightPct}%` }}
                           className="w-5 sm:w-6 bg-[#6B8BB8] hover:bg-[#5374A3]"
                           title={`출고 ${stat.outboundQty}`}
                         />
@@ -263,25 +254,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
           <div className="mt-3 grid grid-cols-3 gap-4 pt-2 text-xs">
             <div className="flex items-center justify-between border-r border-[#E5E9F0] pr-3">
-              <span className="text-slate-500 text-[11px]">당월(11월) 입고</span>
+              <span className="text-slate-500 text-[11px]">당월({Number(data.referenceDate.slice(5, 7))}월) 입고</span>
               <span className="font-mono font-semibold text-slate-900 tabular-nums">
                 {data.monthlyStats[data.monthlyStats.length - 1]?.inboundQty.toLocaleString()}
               </span>
             </div>
             <div className="flex items-center justify-between border-r border-[#E5E9F0] pr-3">
-              <span className="text-slate-500 text-[11px]">당월(11월) 출고</span>
+              <span className="text-slate-500 text-[11px]">당월({Number(data.referenceDate.slice(5, 7))}월) 출고</span>
               <span className="font-mono font-semibold text-[#1B365D] tabular-nums">
                 {data.monthlyStats[data.monthlyStats.length - 1]?.outboundQty.toLocaleString()}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-500 text-[11px]">6개월 순증감</span>
+              <span className="text-slate-500 text-[11px]">6개월 입출고 순증감</span>
               <span className="font-mono font-semibold text-slate-900 tabular-nums">
-                +
-                {(
-                  data.monthlyStats.reduce((s, m) => s + m.inboundQty, 0) -
-                  data.monthlyStats.reduce((s, m) => s + m.outboundQty, 0)
-                ).toLocaleString()}
+                {netQty > 0 ? "+" : ""}{netQty.toLocaleString()}
               </span>
             </div>
           </div>
@@ -330,14 +317,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="bg-white border border-[#D5DBE3] rounded-[3px] overflow-hidden">
           <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#D5DBE3] flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900">안전재고 부족 품목</h3>
-            <button
+            {canOpen('purchaseOrders') && (<button
               type="button"
-              onClick={() => onNavigate('purchaseOrders')}
+              onClick={() => navigate('purchaseOrders')}
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B365D] hover:underline whitespace-nowrap"
             >
               <span>발주 관리</span>
               <ArrowRight className="w-3 h-3" />
-            </button>
+            </button>)}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
@@ -359,21 +346,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </tr>
                 ) : (
                   data.lowStockItems.map((s) => (
-                    <tr key={s.item.id} className="hover:bg-[#F8FAFC]">
+                    <tr key={s.itemId} className="hover:bg-[#F8FAFC]">
                       <td className="px-3 py-2 font-mono text-[11px] font-semibold text-[#1B365D] whitespace-nowrap">
-                        {s.item.sku}
+                        {s.sku}
                       </td>
                       <td className="px-3 py-2 font-medium text-slate-900 truncate max-w-[180px]">
-                        {s.item.name}
+                        {s.itemName}
                       </td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold text-[#991B1B] whitespace-nowrap">
-                        {s.totalQty} {s.item.unit}
+                        {s.totalQty} {s.unit}
                       </td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                        {s.item.safetyStock} {s.item.unit}
+                        {s.safetyStock} {s.unit}
                       </td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold text-[#92400E] whitespace-nowrap">
-                        -{s.item.safetyStock - s.totalQty}
+                        -{s.safetyStock - s.totalQty}
                       </td>
                     </tr>
                   ))
@@ -388,7 +375,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <h3 className="text-xs font-bold text-slate-900">유효기간 임박 LOT (30일 이내)</h3>
             <button
               type="button"
-              onClick={() => onNavigate('inventory')}
+              onClick={() => navigate('inventory')}
               className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B365D] hover:underline whitespace-nowrap"
             >
               <span>LOT 조회</span>
@@ -444,14 +431,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="bg-white border border-[#D5DBE3] rounded-[3px] overflow-hidden">
         <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#D5DBE3] flex items-center justify-between">
           <h3 className="text-xs font-bold text-slate-900">결재 대기 문서 목록</h3>
-          <button
+          {canOpen('approvals') && (<button
             type="button"
-            onClick={() => onNavigate('approvals')}
+            onClick={() => navigate('approvals')}
             className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B365D] hover:underline whitespace-nowrap"
           >
             <span>전자결재 처리</span>
             <ArrowRight className="w-3 h-3" />
-          </button>
+          </button>)}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
@@ -477,8 +464,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 data.pendingApprovalDocs.map((doc) => (
                   <tr
                     key={`${doc.docType}-${doc.id}`}
-                    onClick={() => onNavigate('approvals')}
-                    className="hover:bg-[#EDF3FA]/60 cursor-pointer"
+                    onClick={() => navigate('approvals')}
+                    className={canOpen("approvals") ? "hover:bg-[#EDF3FA]/60 cursor-pointer" : ""}
                   >
                     <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
                       {doc.docType === 'PO' ? '발주 요청' : '출고 요청'}
@@ -490,10 +477,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <td className="px-3 py-2 text-slate-900 font-medium">{doc.title}</td>
                     <td className="px-3 py-2 text-slate-700 whitespace-nowrap">{doc.requesterName}</td>
                     <td className="px-3 py-2 font-mono tabular-nums text-slate-500 whitespace-nowrap">
-                      {doc.requestDate}
+                      {doc.requestDate.replace("T", " ").slice(0, 16)}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      <ApprovalStatusBadge status={doc.status} />
+                      <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-[3px]">결재대기</span>
                     </td>
                   </tr>
                 ))
