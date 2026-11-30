@@ -8,7 +8,7 @@ import { ToastContainer, ToastMessage } from './components/common/Toast';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
 import { erpService } from './services/erpService';
-import { EmergencyDelegation, MenuKey, RolePermissionPolicy, User } from './types/erp';
+import { EmergencyDelegation, MenuKey, User } from './types/erp';
 import { ApprovalView } from './views/ApprovalView';
 import { DashboardView } from './views/DashboardView';
 import { HistoryView } from './views/HistoryView';
@@ -21,15 +21,13 @@ import { PurchaseOrderView } from './views/PurchaseOrderView';
 import { SystemAdminView } from './views/SystemAdminView';
 
 export default function App() {
-  const [user, setUser] = useState<User | null>(() => erpService.getCurrentSessionUser());
+  const [user, setUser] = useState<User | null>(null);
+  const [restoring, setRestoring] = useState(true);
   const [activeMenu, setActiveMenu] = useState<MenuKey>('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
   const [activeDelegations, setActiveDelegations] = useState<EmergencyDelegation[]>([]);
-  const [policy, setPolicy] = useState<RolePermissionPolicy>(() =>
-    erpService.getUserPolicy(user?.role || 'GENERAL_STAFF')
-  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const notify = useCallback((type: 'success' | 'error', text: string) => {
@@ -43,8 +41,7 @@ export default function App() {
   const syncContext = useCallback(async (currentUser: User | null) => {
     if (!currentUser) return;
     const currentPolicy = erpService.getUserPolicy(currentUser.role);
-    setPolicy(currentPolicy);
-    const dels = erpService.getActiveDelegationsForUser(currentUser.id);
+    const dels: EmergencyDelegation[] = [];
     setActiveDelegations(dels);
 
     const dash = await erpService.getDashboardData(currentUser);
@@ -58,8 +55,18 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    syncContext(user);
-  }, [user, refreshTick, syncContext]);
+    syncContext(user).catch((error) => notify('error', error instanceof Error ? error.message : '조회 실패'));
+  }, [user, refreshTick, syncContext, notify]);
+
+  useEffect(() => {
+    let active = true;
+    erpService.restoreSession().then((restored) => {
+      if (active) setUser(restored);
+    }).catch((error) => {
+      if (active) notify('error', error instanceof Error ? error.message : '세션 확인 실패');
+    }).finally(() => { if (active) setRestoring(false); });
+    return () => { active = false; };
+  }, [notify]);
 
   const handleDataChanged = () => {
     setRefreshTick((t) => t + 1);
@@ -79,12 +86,10 @@ export default function App() {
   };
 
   const handleResetDemo = async () => {
-    await erpService.resetDemoData();
-    const freshUser = erpService.getCurrentSessionUser();
-    setUser(freshUser);
-    setRefreshTick((t) => t + 1);
-    notify('success', '초기 샘플 ERP 데이터로 복원되었습니다.');
+    notify('error', '실제 인증 모드에서는 데모 초기화를 사용할 수 없습니다.');
   };
+
+  if (restoring) return <div className="p-6 text-sm">인증 확인 중...</div>;
 
   if (!user) {
     return (
@@ -98,11 +103,18 @@ export default function App() {
     );
   }
 
+  const currentPolicy = erpService.getUserPolicy(user.role);
+  const navigate = (menu: MenuKey) => {
+    if (currentPolicy.allowedMenus.includes(menu)) setActiveMenu(menu);
+    else notify('error', '접근 권한이 없습니다.');
+  };
+  const visibleMenu = currentPolicy.allowedMenus.includes(activeMenu) ? activeMenu : 'dashboard';
+
   return (
     <div className="min-h-screen bg-[#F3F5F8] flex flex-col">
       <Header
         user={user}
-        policy={policy}
+        policy={currentPolicy}
         activeMenu={activeMenu}
         activeDelegations={activeDelegations}
         onOpenMobileMenu={() => setMobileOpen(true)}
@@ -114,76 +126,76 @@ export default function App() {
       <div className="flex-1 flex min-w-0">
         <Sidebar
           user={user}
-          policy={policy}
+          policy={currentPolicy}
           activeMenu={activeMenu}
           pendingApprovalCount={pendingApprovalCount}
           activeDelegations={activeDelegations}
-          onSelectMenu={setActiveMenu}
+          onSelectMenu={navigate}
           mobileOpen={mobileOpen}
           onCloseMobile={() => setMobileOpen(false)}
         />
 
         <main className="flex-1 min-w-0 p-4 sm:p-5 max-w-[1440px] w-full mx-auto">
-          {activeMenu === 'dashboard' && (
+          {visibleMenu === 'dashboard' && (
             <DashboardView
               user={user}
-              onNavigate={setActiveMenu}
+              onNavigate={navigate}
               refreshTick={refreshTick}
             />
           )}
-          {activeMenu === 'items' && (
+          {visibleMenu === 'items' && (
             <ItemManagementView
               user={user}
-              policy={policy}
+              policy={currentPolicy}
               onNotify={notify}
               onDataChanged={handleDataChanged}
             />
           )}
-          {activeMenu === 'purchaseOrders' && (
+          {visibleMenu === 'purchaseOrders' && (
             <PurchaseOrderView
               user={user}
-              policy={policy}
+              policy={currentPolicy}
               onNotify={notify}
               onDataChanged={handleDataChanged}
             />
           )}
-          {activeMenu === 'approvals' && (
+          {visibleMenu === 'approvals' && (
             <ApprovalView
               user={user}
-              policy={policy}
+              policy={currentPolicy}
               activeDelegations={activeDelegations}
               onNotify={notify}
               onDataChanged={handleDataChanged}
             />
           )}
-          {activeMenu === 'inbound' && (
+          {visibleMenu === 'inbound' && (
             <InboundView
               user={user}
-              policy={policy}
+              policy={currentPolicy}
               onNotify={notify}
               onDataChanged={handleDataChanged}
             />
           )}
-          {activeMenu === 'outbound' && (
+          {visibleMenu === 'outbound' && (
             <OutboundView
               user={user}
-              policy={policy}
+              policy={currentPolicy}
               onNotify={notify}
               onDataChanged={handleDataChanged}
             />
           )}
-          {activeMenu === 'inventory' && (
+          {visibleMenu === 'inventory' && (
             <InventoryView
               user={user}
-              policy={policy}
+              policy={currentPolicy}
               onNotify={notify}
               onDataChanged={handleDataChanged}
             />
           )}
-          {activeMenu === 'history' && (
-            <HistoryView user={user} policy={policy} onNotify={notify} />
+          {visibleMenu === 'history' && (
+            <HistoryView user={user} policy={currentPolicy} onNotify={notify} />
           )}
-          {activeMenu === 'system' && (
+          {visibleMenu === 'system' && (
             <SystemAdminView
               user={user}
               onNotify={notify}
