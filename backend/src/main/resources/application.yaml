@@ -18,3 +18,15 @@ mybatis:
 
 server:
   port: 8080
+
+jwt:
+  secret: ${JWT_SECRET}
+  access-expiration: ${JWT_ACCESS_EXPIRATION:3600000}
+
+admin:
+  init:
+    enabled: ${ADMIN_INIT_ENABLED:false}
+    login-id: ${ADMIN_LOGIN_ID:admin}
+    password: ${ADMIN_PASSWORD:}
+    name: ${ADMIN_NAME:시스템관리자}
+    employee-no: ${ADMIN_EMPLOYEE_NO:ADMIN-001}

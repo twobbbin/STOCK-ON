@@ -3,11 +3,13 @@ package com.stockon.common.exception;
 import com.stockon.common.response.ApiResponse;
 import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
 
 @Slf4j
 @RestControllerAdvice
@@ -77,5 +79,18 @@ public class GlobalExceptionHandler {
                         errorCode.name(),
                         errorCode.getMessage()
                 ));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(
+        AccessDeniedException e
+) {
+
+    return ResponseEntity
+            .status(HttpStatus.FORBIDDEN)
+            .body(ApiResponse.error(
+                    "ACCESS_DENIED",
+                    "해당 기능에 대한 접근 권한이 없습니다."
+            ));
     }
 }
