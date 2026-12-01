@@ -19,6 +19,14 @@ interface HistoryViewProps {
 
 const TEAMS: BusinessTeam[] = ['생활용품사업팀', '화장품사업팀', '건강식품사업팀'];
 
+function formatTodayCompact(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}${m}${d}`;
+}
+
 export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify }) => {
   const [records, setRecords] = useState<InventoryHistoryRecord[]>([]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | HistoryType>('ALL');
@@ -91,7 +99,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `STOCKON_재고변동이력_20261125.csv`;
+    a.download = `STOCKON_재고변동이력_${formatTodayCompact()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify('success', '입출고 및 재고 변경 이력 CSV가 다운로드되었습니다.');

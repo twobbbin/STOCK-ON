@@ -21,16 +21,16 @@ interface InboundViewProps {
 }
 
 interface InboundLineForm {
+  prItemId: number | string;
   itemId: string;
   sku: string;
   itemName: string;
   unit: string;
-  remainingQty: number;
+  orderedQty: number;
   receiveQty: number;
-  lotNo: string;
-  warehouseZone: string;
-  manufacturedDate: string;
-  expiryDate: string;
+  lotNumber: string;
+  manufactureDate: string;
+  expirationDate: string;
   manageExpiry: boolean;
 }
 
@@ -44,6 +44,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
   const [records, setRecords] = useState<InboundRecord[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [search, setSearch] = useState('');
+  const [note, setNote] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
@@ -66,10 +67,10 @@ export const InboundView: React.FC<InboundViewProps> = ({
     loadData();
   }, []);
 
+  // 백엔드 정책: 승인(APPROVED) 상태 발주 전량 입고 대상
   const readyOrders = useMemo(() => {
     return orders.filter((po) => {
-      const isReady = po.status === 'APPROVED' || po.status === 'PARTIAL_INBOUND';
-      if (!isReady) return false;
+      if (po.status !== 'APPROVED') return false;
       if (policy.teamScopedOnly && user.department !== '전사운영팀' && po.team !== user.department) {
         return false;
       }
@@ -97,34 +98,28 @@ export const InboundView: React.FC<InboundViewProps> = ({
   const pagedRecords = filteredRecords.slice((page - 1) * pageSize, page * pageSize);
 
   const openInboundModal = (po: PurchaseOrder) => {
-    const zoneDefault =
-      po.team === '생활용품사업팀'
-        ? 'A-01-01'
-        : po.team === '화장품사업팀'
-        ? 'B-01-01'
-        : 'C-01-01 (냉장)';
+    const forms: InboundLineForm[] = po.lines.map((l, index) => {
+      const item = items.find((i) => i.id === l.itemId);
+      const cleanSku = l.sku.replace('-', '');
+      const rawPrItemId = (l as unknown as { prItemId?: number | string; id?: number | string })
+        .prItemId ?? (l as unknown as { id?: number | string }).id ?? index + 1;
 
-    const forms: InboundLineForm[] = po.lines
-      .filter((l) => l.orderedQty - l.receivedQty > 0)
-      .map((l) => {
-        const item = items.find((i) => i.id === l.itemId);
-        const remaining = l.orderedQty - l.receivedQty;
-        const cleanSku = l.sku.replace('-', '');
-        return {
-          itemId: l.itemId,
-          sku: l.sku,
-          itemName: l.itemName,
-          unit: l.unit,
-          remainingQty: remaining,
-          receiveQty: remaining,
-          lotNo: `LOT-${cleanSku}-2611${String.fromCharCode(65 + Math.floor(Math.random() * 5))}`,
-          warehouseZone: zoneDefault,
-          manufacturedDate: '2026-11-20',
-          expiryDate: item?.manageExpiry ? '2028-11-19' : '',
-          manageExpiry: Boolean(item?.manageExpiry),
-        };
-      });
+      return {
+        prItemId: rawPrItemId,
+        itemId: l.itemId,
+        sku: l.sku,
+        itemName: l.itemName,
+        unit: l.unit,
+        orderedQty: l.orderedQty,
+        receiveQty: l.orderedQty, // 전량 입고 기본값
+        lotNumber: `LOT-${cleanSku}-2612${String.fromCharCode(65 + (index % 5))}`,
+        manufactureDate: '2026-11-20',
+        expirationDate: item?.manageExpiry ? '2028-11-19' : '',
+        manageExpiry: Boolean(item?.manageExpiry),
+      };
+    });
 
+    setNote('');
     setLineForms(forms);
     setSelectedPo(po);
   };
@@ -132,22 +127,58 @@ export const InboundView: React.FC<InboundViewProps> = ({
   const handleSubmitInbound = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedPo) return;
+
+    // 품목별 총 입고 수량이 발주 수량과 일치하는지 검증 (전량 입고)
+    const totalsByItem = new Map<string, number>();
+    const orderedByItem = new Map<string, number>();
+
+    for (const f of lineForms) {
+      if (!f.lotNumber.trim()) {
+        onNotify('error', `${f.itemName}의 LOT 번호를 입력해 주세요.`);
+        return;
+      }
+      if (!Number.isFinite(f.receiveQty) || f.receiveQty <= 0) {
+        onNotify('error', `${f.itemName}의 입고 수량은 1 이상이어야 합니다.`);
+        return;
+      }
+      if (f.manageExpiry && !f.expirationDate) {
+        onNotify('error', `${f.itemName}은(는) 유통기한 입력이 필요합니다.`);
+        return;
+      }
+      totalsByItem.set(f.itemId, (totalsByItem.get(f.itemId) || 0) + f.receiveQty);
+      orderedByItem.set(f.itemId, f.orderedQty);
+    }
+
+    for (const [itemId, orderedQty] of orderedByItem.entries()) {
+      const receivedQty = totalsByItem.get(itemId) || 0;
+      if (receivedQty !== orderedQty) {
+        const target = lineForms.find((f) => f.itemId === itemId);
+        onNotify(
+          'error',
+          `${target?.itemName || '품목'}은 전량 입고만 가능합니다. (발주: ${orderedQty}, 입력 합계: ${receivedQty})`
+        );
+        return;
+      }
+    }
+
     try {
       const res = await erpService.processInbound(
         {
-          poId: selectedPo.id,
-          lines: lineForms.map((f) => ({
+          purchaseId: selectedPo.id,
+          receiverId: user.id,
+          note: note.trim() || null,
+          items: lineForms.map((f) => ({
+            prItemId: f.prItemId,
             itemId: f.itemId,
-            receiveQty: f.receiveQty,
-            lotNo: f.lotNo,
-            warehouseZone: f.warehouseZone,
-            manufacturedDate: f.manufacturedDate,
-            expiryDate: f.manageExpiry && f.expiryDate ? f.expiryDate : null,
+            lotNumber: f.lotNumber.trim(),
+            manufactureDate: f.manufactureDate || null,
+            expirationDate: f.manageExpiry && f.expirationDate ? f.expirationDate : null,
+            receivedQty: f.receiveQty,
           })),
         },
         user
       );
-      onNotify('success', res.message || '입고 및 LOT 등록이 완료되었습니다.');
+      onNotify('success', res.message || '전량 입고 및 LOT 등록이 완료되었습니다.');
       setSelectedPo(null);
       await loadData();
       onDataChanged();
@@ -161,7 +192,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
       <div className="pb-3 border-b border-[#D5DBE3]">
         <h2 className="text-sm font-bold text-slate-900">입고 및 LOT 등록 관리</h2>
         <p className="text-[11px] text-slate-500 mt-0.5">
-          최종 승인된 발주서를 기준으로 실물 입고 처리 및 LOT·유효기간·적치 구역을 등록합니다.
+          최종 승인된 발주서를 기준으로 전량 입고 처리 및 LOT·유효기간을 등록합니다.
         </p>
       </div>
 
@@ -179,7 +210,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
                 <th className="text-left font-semibold px-3 py-2">발주번호</th>
                 <th className="text-left font-semibold px-3 py-2">사업팀</th>
                 <th className="text-left font-semibold px-3 py-2">거래처</th>
-                <th className="text-left font-semibold px-3 py-2">발주 품목 / 잔여수량</th>
+                <th className="text-left font-semibold px-3 py-2">발주 품목 / 발주수량</th>
                 <th className="text-left font-semibold px-3 py-2">입고예정일</th>
                 <th className="text-left font-semibold px-3 py-2">상태</th>
                 <th className="text-right font-semibold px-3 py-2">처리</th>
@@ -204,10 +235,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
                     </td>
                     <td className="px-3 py-2 text-slate-700">
                       {po.lines
-                        .map(
-                          (l) =>
-                            `${l.itemName} (잔여 ${l.orderedQty - l.receivedQty}/${l.orderedQty}${l.unit})`
-                        )
+                        .map((l) => `${l.itemName} (${l.orderedQty}${l.unit} 전량)`)
                         .join(', ')}
                     </td>
                     <td className="px-3 py-2 font-mono tabular-nums text-slate-600 whitespace-nowrap">
@@ -223,7 +251,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
                           onClick={() => openInboundModal(po)}
                           className="px-2.5 py-1 rounded-[2px] bg-[#1B365D] text-white hover:bg-[#142947] text-[11px] font-medium"
                         >
-                          입고·LOT 등록
+                          전량 입고 등록
                         </button>
                       ) : (
                         <span className="text-slate-400">권한 없음</span>
@@ -323,7 +351,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
         <Modal
           isOpen={Boolean(selectedPo)}
           onClose={() => setSelectedPo(null)}
-          title={`입고 및 LOT 등록 — ${selectedPo.poNo}`}
+          title={`전량 입고 및 LOT 등록 — ${selectedPo.poNo}`}
           subtitle={`${selectedPo.supplierName} (${selectedPo.team})`}
           maxWidthClass="max-w-3xl"
           footer={
@@ -340,7 +368,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
                 form="inbound-form"
                 className="px-3.5 py-1.5 text-xs font-medium rounded-[3px] bg-[#1B365D] text-white hover:bg-[#142947]"
               >
-                입고 확정 및 재고 반영
+                전량 입고 확정 및 재고 반영
               </button>
             </>
           }
@@ -348,7 +376,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
           <form id="inbound-form" onSubmit={handleSubmitInbound} className="space-y-3 text-xs">
             {lineForms.map((line, idx) => (
               <div
-                key={line.itemId}
+                key={`${line.itemId}-${idx}`}
                 className="p-3.5 border border-[#D5DBE3] rounded-[3px] bg-[#FAFBFD] space-y-2.5"
               >
                 <div className="flex items-center justify-between border-b border-[#E5E9F0] pb-2">
@@ -357,22 +385,21 @@ export const InboundView: React.FC<InboundViewProps> = ({
                     <span className="font-semibold text-slate-900">{line.itemName}</span>
                   </div>
                   <span className="font-mono text-slate-600 tabular-nums">
-                    미입고 잔량: {line.remainingQty} {line.unit}
+                    발주 수량: {line.orderedQty} {line.unit} (전량 입고)
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
                   <div>
-                    <label className="block font-medium text-slate-700 mb-1">금번 입고수량</label>
+                    <label className="block font-medium text-slate-700 mb-1">입고수량</label>
                     <input
                       type="number"
                       min={1}
-                      max={line.remainingQty}
                       required
                       value={line.receiveQty}
                       onChange={(e) => {
                         const next = [...lineForms];
-                        next[idx].receiveQty = Number(e.target.value);
+                        next[idx] = { ...next[idx], receiveQty: Number(e.target.value) };
                         setLineForms(next);
                       }}
                       className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white font-mono"
@@ -383,24 +410,10 @@ export const InboundView: React.FC<InboundViewProps> = ({
                     <input
                       type="text"
                       required
-                      value={line.lotNo}
+                      value={line.lotNumber}
                       onChange={(e) => {
                         const next = [...lineForms];
-                        next[idx].lotNo = e.target.value;
-                        setLineForms(next);
-                      }}
-                      className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white font-mono"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1">적치 구역</label>
-                    <input
-                      type="text"
-                      required
-                      value={line.warehouseZone}
-                      onChange={(e) => {
-                        const next = [...lineForms];
-                        next[idx].warehouseZone = e.target.value;
+                        next[idx] = { ...next[idx], lotNumber: e.target.value };
                         setLineForms(next);
                       }}
                       className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white font-mono"
@@ -410,11 +423,10 @@ export const InboundView: React.FC<InboundViewProps> = ({
                     <label className="block font-medium text-slate-700 mb-1">제조일자</label>
                     <input
                       type="date"
-                      required
-                      value={line.manufacturedDate}
+                      value={line.manufactureDate}
                       onChange={(e) => {
                         const next = [...lineForms];
-                        next[idx].manufacturedDate = e.target.value;
+                        next[idx] = { ...next[idx], manufactureDate: e.target.value };
                         setLineForms(next);
                       }}
                       className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white font-mono"
@@ -428,10 +440,10 @@ export const InboundView: React.FC<InboundViewProps> = ({
                     <input
                       type="date"
                       required
-                      value={line.expiryDate}
+                      value={line.expirationDate}
                       onChange={(e) => {
                         const next = [...lineForms];
-                        next[idx].expiryDate = e.target.value;
+                        next[idx] = { ...next[idx], expirationDate: e.target.value };
                         setLineForms(next);
                       }}
                       className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white font-mono"
@@ -440,6 +452,18 @@ export const InboundView: React.FC<InboundViewProps> = ({
                 )}
               </div>
             ))}
+
+            <div>
+              <label className="block font-medium text-slate-700 mb-1">입고 비고 (선택)</label>
+              <input
+                type="text"
+                maxLength={500}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="입고 메모가 있으면 입력하세요"
+                className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white"
+              />
+            </div>
           </form>
         </Modal>
       )}
@@ -453,7 +477,7 @@ export const InboundView: React.FC<InboundViewProps> = ({
           sku={qrRecord.sku}
           itemName={qrRecord.itemName}
           lotNo={qrRecord.lotNo}
-          extraMeta={`적치구역 ${qrRecord.warehouseZone} · 입고 ${qrRecord.receivedQty}${qrRecord.unit}`}
+          extraMeta={`입고 ${qrRecord.receivedQty}${qrRecord.unit}`}
         />
       )}
     </div>

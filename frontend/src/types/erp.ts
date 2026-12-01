@@ -91,7 +91,7 @@ export interface Supplier {
   email: string;
   address: string;
   leadTimeDays: number;
-  category: BusinessTeam;
+  category: BusinessTeam | '-';
   status: 'ACTIVE' | 'INACTIVE';
 }
 

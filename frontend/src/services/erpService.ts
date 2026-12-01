@@ -1,3 +1,4 @@
+
 import type { AdminUser, AdminDepartment, AdminUserInput, AdminAudit, AdminAuditPage } from '../types/erp';
 import { REFERENCE_TODAY } from '../data/mockDatabase';
 import {
@@ -110,13 +111,138 @@ export function getApprovalStatusLabel(status: ApprovalStatus): string {
 }
 
 type BackendUser = {
-  userId: number; departmentId: number | null; loginId: string;
-  name: string; employeeNo: string; role: keyof typeof backendRoles;
+  userId: number;
+  departmentId: number | null;
+  loginId: string;
+  name: string;
+  employeeNo: string;
+  role: keyof typeof backendRoles;
 };
+
 const backendRoles = {
-  ROLE_STAFF: 'GENERAL_STAFF', ROLE_MANAGER: 'DEPT_MANAGER',
-  ROLE_DIRECTOR: 'EXECUTIVE', ROLE_SYS_ADMIN: 'SYSTEM_ADMIN',
+  ROLE_STAFF: 'GENERAL_STAFF',
+  ROLE_MANAGER: 'DEPT_MANAGER',
+  ROLE_DIRECTOR: 'EXECUTIVE',
+  ROLE_SYS_ADMIN: 'SYSTEM_ADMIN',
 } as const;
+
+const DEPARTMENT_TEAM_MAP: Record<number, BusinessTeam> = {
+  1: '생활용품사업팀',
+  2: '화장품사업팀',
+  3: '건강식품사업팀',
+};
+
+function extractArrayPayload<T = Record<string, unknown>>(payload: unknown): T[] {
+  if (Array.isArray(payload)) {
+    return payload as T[];
+  }
+  if (payload && typeof payload === 'object') {
+    const obj = payload as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as T[];
+    if (Array.isArray(obj.content)) return obj.content as T[];
+    if (Array.isArray(obj.items)) return obj.items as T[];
+  }
+  return [];
+}
+
+function mapRemoteItem(raw: Record<string, unknown>): Item {
+  const deptId = Number(raw.department_id ?? raw.departmentId ?? 1);
+  const sku = String(raw.item_code ?? raw.itemCode ?? raw.sku ?? '');
+  const updatedRaw = String(raw.updated_at ?? raw.updatedAt ?? REFERENCE_TODAY);
+  return {
+    id: String(raw.item_id ?? raw.itemId ?? raw.id ?? sku),
+    sku,
+    name: String(raw.item_name ?? raw.itemName ?? raw.name ?? ''),
+    team: (raw.team as BusinessTeam) ?? DEPARTMENT_TEAM_MAP[deptId] ?? '생활용품사업팀',
+    category: String(raw.category ?? '일반'),
+    spec: String(raw.spec ?? raw.unit ?? 'EA'),
+    unit: String(raw.unit ?? 'EA'),
+    unitPrice: Number(raw.unit_price ?? raw.unitPrice ?? 0),
+    safetyStock: Number(raw.safety_stock ?? raw.safetyStock ?? 0),
+    manageExpiry: Boolean(raw.has_expiration ?? raw.hasExpiration ?? raw.manageExpiry ?? false),
+    supplierId: String(raw.supplier_id ?? raw.supplierId ?? ''),
+    supplierName: String(raw.supplier_name ?? raw.supplierName ?? '-'),
+    barcode: String(raw.barcode ?? sku),
+    status: (raw.is_active ?? raw.isActive ?? true) ? 'ACTIVE' : 'DISCONTINUED',
+    updatedAt: updatedRaw.slice(0, 10),
+  };
+}
+
+// 백엔드 거래처 응답을 프론트엔드 Supplier 형식으로 변환
+function mapRemoteSupplier(raw: Record<string, unknown>): Supplier {
+  const activeValue = raw.isActive ?? raw.is_active;
+
+  const isActive =
+    activeValue === true ||
+    activeValue === 1 ||
+    activeValue === '1';
+
+  return {
+    id: String(raw.supplierId ?? raw.supplier_id ?? raw.id ?? ''),
+    code: String(raw.supplierCode ?? raw.supplier_code ?? raw.code ?? ''),
+    name: String(raw.supplierName ?? raw.supplier_name ?? raw.name ?? ''),
+    businessNo: String(raw.businessNo ?? raw.business_no ?? '-'),
+    contactName: String(raw.contactName ?? raw.contact_name ?? '-'),
+    contactPhone: String(raw.contactPhone ?? raw.contact_phone ?? '-'),
+    email: String(raw.email ?? '-'),
+    address: String(raw.address ?? '-'),
+    leadTimeDays: Number(raw.leadTimeDays ?? raw.lead_time_days ?? 0),
+    category: (raw.category as BusinessTeam) ?? '-',
+    status: isActive ? 'ACTIVE' : 'INACTIVE',
+  };
+}
+
+function mapRemoteLot(raw: Record<string, unknown>): InventoryLot & { version?: number } {
+  const deptId = Number(raw.department_id ?? raw.departmentId ?? 1);
+  const rawVersion = raw.version ?? raw.lot_version ?? raw.lotVersion;
+  const mapped: InventoryLot & { version?: number } = {
+    id: String(raw.lot_id ?? raw.lotId ?? raw.id ?? ''),
+    lotNo: String(raw.lot_number ?? raw.lotNumber ?? raw.lotNo ?? ''),
+    itemId: String(raw.item_id ?? raw.itemId ?? ''),
+    sku: String(raw.item_code ?? raw.itemCode ?? raw.sku ?? ''),
+    itemName: String(raw.item_name ?? raw.itemName ?? raw.name ?? ''),
+    team: (raw.team as BusinessTeam) ?? DEPARTMENT_TEAM_MAP[deptId] ?? '생활용품사업팀',
+    unit: String(raw.unit ?? 'EA'),
+    quantity: Number(raw.quantity ?? raw.current_qty ?? raw.currentQty ?? 0),
+    warehouseZone: String(raw.warehouse_zone ?? raw.warehouseZone ?? 'A-01-01'),
+    manufacturedDate: String(raw.manufacture_date ?? raw.manufactureDate ?? raw.manufacturedDate ?? REFERENCE_TODAY),
+    expiryDate: (raw.expiration_date ?? raw.expirationDate ?? raw.expiryDate ?? null) as string | null,
+    inboundDate: String(raw.inbound_date ?? raw.inboundDate ?? REFERENCE_TODAY),
+    poNo: String(raw.po_no ?? raw.poNo ?? '-'),
+    status: 'NORMAL',
+    ...(rawVersion !== undefined && rawVersion !== null ? { version: Number(rawVersion) } : {}),
+  };
+  mapped.status = computeLotStatus(mapped);
+  return mapped;
+}
+
+function mapRemoteHistory(raw: Record<string, unknown>): InventoryHistoryRecord {
+  const deptId = Number(raw.department_id ?? raw.departmentId ?? 1);
+  const rawType = String(
+    raw.type ?? raw.movement_type ?? raw.movementType ?? raw.history_type ?? raw.historyType ?? 'ADJUSTMENT'
+  ).toUpperCase();
+  const type: HistoryType =
+    rawType === 'INBOUND' || rawType === 'OUTBOUND' || rawType === 'ADJUSTMENT'
+      ? rawType
+      : 'ADJUSTMENT';
+  return {
+    id: String(raw.movement_id ?? raw.movementId ?? raw.history_id ?? raw.historyId ?? raw.id ?? `hist-${Math.random()}`),
+    type,
+    refDocNo: String(raw.ref_doc_no ?? raw.refDocNo ?? '-'),
+    team: (raw.team as BusinessTeam) ?? DEPARTMENT_TEAM_MAP[deptId] ?? '생활용품사업팀',
+    sku: String(raw.item_code ?? raw.itemCode ?? raw.sku ?? ''),
+    itemName: String(raw.item_name ?? raw.itemName ?? ''),
+    lotNo: String(raw.lot_number ?? raw.lotNumber ?? raw.lotNo ?? '-'),
+    changeQty: Number(raw.change_qty ?? raw.changeQty ?? 0),
+    beforeQty: Number(raw.before_qty ?? raw.beforeQty ?? 0),
+    afterQty: Number(raw.after_qty ?? raw.afterQty ?? 0),
+    reason: String(raw.reason ?? ''),
+    actorName: String(raw.actor_name ?? raw.actorName ?? '시스템'),
+    actorRole: (raw.actor_role as RoleType) ?? 'DEPT_MANAGER',
+    createdAt: String(raw.occurred_at ?? raw.occurredAt ?? raw.created_at ?? raw.createdAt ?? formatNow()),
+  };
+}
+
 function clearAuthSession() {
   sessionStorage.removeItem('stockon_access_token');
   sessionStorage.removeItem(API_CONFIG.SESSION_KEY);
@@ -127,7 +253,8 @@ export const erpService = {
   async login(loginId: string, password: string): Promise<ApiResponse<User>> {
     clearAuthSession();
     const result = await remoteHttpRequest<{ accessToken: string }>(API_ENDPOINTS.AUTH_LOGIN, {
-      method: 'POST', body: JSON.stringify({ loginId: loginId.trim(), password }),
+      method: 'POST',
+      body: JSON.stringify({ loginId: loginId.trim(), password }),
     });
     sessionStorage.setItem('stockon_access_token', result.data.accessToken);
     try {
@@ -150,16 +277,29 @@ export const erpService = {
       let department: TeamName = '전사운영팀';
       if (data.departmentId !== null) {
         const res = await remoteHttpRequest<{ deptCode: string }>(`/departments/${data.departmentId}`);
-        const teams: Record<string, BusinessTeam> = { LIVING: '생활용품사업팀', COSMETIC: '화장품사업팀', HEALTH: '건강식품사업팀' };
+        const teams: Record<string, BusinessTeam> = {
+          LIVING: '생활용품사업팀',
+          COSMETIC: '화장품사업팀',
+          HEALTH: '건강식품사업팀',
+        };
         department = teams[res.data.deptCode];
         if (!department) throw new Error('알 수 없는 부서입니다.');
       }
       const role = backendRoles[data.role];
       if (!role) throw new Error('알 수 없는 권한입니다.');
       const user: User = {
-        id: String(data.userId), employeeNo: data.employeeNo, name: data.name,
-        email: data.loginId, password: '', role, department,
-        position: getRoleLabel(role), phone: '', status: 'ACTIVE', lastLoginAt: '-', createdAt: '-',
+        id: String(data.userId),
+        employeeNo: data.employeeNo,
+        name: data.name,
+        email: data.loginId,
+        password: '',
+        role,
+        department,
+        position: getRoleLabel(role),
+        phone: '',
+        status: 'ACTIVE',
+        lastLoginAt: '-',
+        createdAt: '-',
       };
       sessionStorage.setItem(API_CONFIG.SESSION_KEY, JSON.stringify(user));
       return user;
@@ -173,7 +313,9 @@ export const erpService = {
     try {
       if (!sessionStorage.getItem('stockon_access_token')) return null;
       return JSON.parse(sessionStorage.getItem(API_CONFIG.SESSION_KEY) || 'null') as User | null;
-    } catch { return null; }
+    } catch {
+      return null;
+    }
   },
 
   async logout(_actor: User | null): Promise<ApiResponse<null>> {
@@ -200,21 +342,62 @@ export const erpService = {
     return wrapResponse(db.rolePolicies);
   },
 
+  // ------
+
   getUserPolicy(role: RoleType): RolePermissionPolicy {
     const staff = role === 'GENERAL_STAFF';
     const manager = role === 'DEPT_MANAGER';
     const director = role === 'EXECUTIVE';
     const admin = role === 'SYSTEM_ADMIN';
+
+    if (admin) {
+      return {
+        role,
+        roleLabel: getRoleLabel(role),
+        description: getRoleLabel(role),
+        allowedMenus: [
+          'dashboard',
+          'items',
+          'purchaseOrders',
+          'approvals',
+          'inbound',
+          'outbound',
+          'inventory',
+          'history',
+          'system',
+        ],
+        canManageItems: true,
+        canCreateOrder: true,
+        canApproveStep1: true,
+        canApproveFinal: true,
+        canProcessInbound: true,
+        canAdjustInventory: true,
+        canManageSystem: true,
+        teamScopedOnly: false,
+      };
+    }
+
     const allowedMenus: RolePermissionPolicy['allowedMenus'] = ['dashboard', 'inventory', 'items'];
     if (!admin) allowedMenus.push('purchaseOrders', 'outbound', 'history');
     if (manager || director) allowedMenus.push('approvals');
     if (manager || director) allowedMenus.push('inbound');
-    if (admin) allowedMenus.push('system');
-    return { role, roleLabel: getRoleLabel(role), description: getRoleLabel(role), allowedMenus,
-      canManageItems: manager, canCreateOrder: staff || manager, canApproveStep1: manager,
-      canApproveFinal: director, canProcessInbound: manager, canAdjustInventory: manager,
-      canManageSystem: admin, teamScopedOnly: staff || manager };
+    return {
+      role,
+      roleLabel: getRoleLabel(role),
+      description: getRoleLabel(role),
+      allowedMenus,
+      canManageItems: manager,
+      canCreateOrder: staff || manager,
+      canApproveStep1: manager,
+      canApproveFinal: director,
+      canProcessInbound: manager,
+      canAdjustInventory: manager,
+      canManageSystem: false,
+      teamScopedOnly: staff || manager,
+    };
   },
+
+  // ---------
 
   async getDelegations(): Promise<ApiResponse<EmergencyDelegation[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
@@ -243,7 +426,9 @@ export const erpService = {
   // ---------------- ITEMS & SUPPLIERS ----------------
   async getItems(): Promise<ApiResponse<Item[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<Item[]>(API_ENDPOINTS.ITEMS);
+      const res = await remoteHttpRequest<unknown>(API_ENDPOINTS.ITEMS);
+      const rawList = extractArrayPayload<Record<string, unknown>>(res);
+      return wrapResponse(rawList.map(mapRemoteItem));
     }
     const db = loadLocalDatabase();
     return wrapResponse(db.items);
@@ -253,6 +438,83 @@ export const erpService = {
     payload: Omit<Item, 'id' | 'updatedAt'> & { id?: string },
     actor: User
   ): Promise<ApiResponse<Item>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      const departmentIds: Record<BusinessTeam, number> = {
+        '생활용품사업팀': 1,
+        '화장품사업팀': 2,
+        '건강식품사업팀': 3,
+      };
+
+      const departmentId = departmentIds[payload.team];
+
+      if (!departmentId) {
+        throw new Error('올바른 부서를 선택하세요.');
+      }
+
+      const requestBody = {
+        departmentId,
+        itemCode: payload.sku,
+        itemName: payload.name,
+        category: payload.category,
+        unit: payload.unit,
+        hasExpiration: payload.manageExpiry,
+        safetyStock: payload.safetyStock,
+        unitPrice: payload.unitPrice,
+      };
+
+      let itemId: number;
+      let message: string;
+
+      if (payload.id) {
+        itemId = Number(payload.id);
+
+        if (!Number.isInteger(itemId) || itemId <= 0) {
+          throw new Error('올바르지 않은 품목 ID입니다. 품목 목록을 새로 조회하세요.');
+        }
+
+        const result = await remoteHttpRequest<Record<string, unknown>>(
+          `${API_ENDPOINTS.ITEMS}/${itemId}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify(requestBody),
+          }
+        );
+
+        message = result.message || '품목 정보가 수정되었습니다.';
+      } else {
+        const result = await remoteHttpRequest<Record<string, unknown>>(
+          API_ENDPOINTS.ITEMS,
+          {
+            method: 'POST',
+            body: JSON.stringify(requestBody),
+          }
+        );
+
+        const responseBody = result as unknown as {
+          itemId?: number;
+          message?: string;
+        };
+
+        itemId = Number(responseBody.itemId);
+        message = responseBody.message || '신규 품목이 등록되었습니다.';
+
+        if (!Number.isInteger(itemId) || itemId <= 0) {
+          throw new Error('품목 등록 응답에서 품목 ID를 확인할 수 없습니다.');
+        }
+      }
+
+      const itemsResponse = await this.getItems();
+      const savedItem = itemsResponse.data.find(
+        (item) => Number(item.id) === itemId
+      );
+
+      if (!savedItem) {
+        throw new Error('저장은 완료되었지만 품목 목록에서 확인할 수 없습니다. 목록을 새로 조회하세요.');
+      }
+
+      return wrapResponse(savedItem, message);
+    }
+
     const db = loadLocalDatabase();
     const supplier = db.suppliers.find((s) => s.id === payload.supplierId);
     const supplierName = supplier ? supplier.name : payload.supplierName;
@@ -260,36 +522,67 @@ export const erpService = {
     if (payload.id) {
       const idx = db.items.findIndex((i) => i.id === payload.id);
       if (idx === -1) throw new Error('품목을 찾을 수 없습니다.');
+
       const updated: Item = {
         ...db.items[idx],
         ...payload,
         supplierName,
         updatedAt: REFERENCE_TODAY,
       };
+
       db.items[idx] = updated;
-      appendAuditLog(db, actor, '품목 관리', '품목 정보 수정', updated.sku, `${updated.name} 수정`);
+
+      appendAuditLog(
+        db,
+        actor,
+        '품목 관리',
+        '품목 정보 수정',
+        updated.sku,
+        `${updated.name} 수정`
+      );
+
       saveLocalDatabase(db);
       return wrapResponse(updated, '품목 정보가 수정되었습니다.');
     } else {
       if (db.items.some((i) => i.sku.toLowerCase() === payload.sku.toLowerCase())) {
         throw new Error('이미 존재하는 SKU 코드입니다.');
       }
+
       const created: Item = {
         ...payload,
         id: `itm-${Date.now()}`,
         supplierName,
         updatedAt: REFERENCE_TODAY,
       };
+
       db.items.unshift(created);
-      appendAuditLog(db, actor, '품목 관리', '신규 품목 등록', created.sku, `${created.name} 등록`);
+
+      appendAuditLog(
+        db,
+        actor,
+        '품목 관리',
+        '신규 품목 등록',
+        created.sku,
+        `${created.name} 등록`
+      );
+
       saveLocalDatabase(db);
       return wrapResponse(created, '신규 품목이 등록되었습니다.');
     }
   },
 
+  // 수정: 백엔드 거래처 데이터를 프론트엔드 Supplier 형식으로 변환
   async getSuppliers(): Promise<ApiResponse<Supplier[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<Supplier[]>(API_ENDPOINTS.SUPPLIERS);
+      try {
+        const res = await remoteHttpRequest<unknown>(API_ENDPOINTS.SUPPLIERS);
+        const rawList = extractArrayPayload<Record<string, unknown>>(res);
+        const suppliers = rawList.map(mapRemoteSupplier);
+        return wrapResponse(suppliers);
+      } catch (error) {
+        console.warn('[getSuppliers] 백엔드 API 오류:', error);
+        return wrapResponse([]);
+      }
     }
     const db = loadLocalDatabase();
     return wrapResponse(db.suppliers);
@@ -329,7 +622,8 @@ export const erpService = {
   // ---------------- PURCHASE ORDERS ----------------
   async getPurchaseOrders(): Promise<ApiResponse<PurchaseOrder[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<PurchaseOrder[]>(API_ENDPOINTS.PURCHASE_ORDERS);
+      const res = await remoteHttpRequest<unknown>(API_ENDPOINTS.PURCHASE_ORDERS);
+      return wrapResponse(extractArrayPayload<PurchaseOrder>(res));
     }
     const db = loadLocalDatabase();
     return wrapResponse(db.purchaseOrders);
@@ -463,7 +757,8 @@ export const erpService = {
   // ---------------- OUTBOUND REQUESTS ----------------
   async getOutboundRequests(): Promise<ApiResponse<OutboundRequest[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<OutboundRequest[]>(API_ENDPOINTS.OUTBOUND);
+      const res = await remoteHttpRequest<unknown>(API_ENDPOINTS.OUTBOUND);
+      return wrapResponse(extractArrayPayload<OutboundRequest>(res));
     }
     const db = loadLocalDatabase();
     return wrapResponse(db.outboundRequests);
@@ -600,12 +895,9 @@ export const erpService = {
       throw new Error('결재 대기 중인 문서만 처리할 수 있습니다.');
     }
 
-    const canApproveStep1 =
-      actor.role === 'DEPT_MANAGER' && doc.team === actor.department;
+    const canApproveStep1 = actor.role === 'DEPT_MANAGER' && doc.team === actor.department;
     const canApproveExec =
-      actor.role === 'EXECUTIVE' ||
-      actor.role === 'SYSTEM_ADMIN' ||
-      Boolean(execDelegation);
+      actor.role === 'EXECUTIVE' || actor.role === 'SYSTEM_ADMIN' || Boolean(execDelegation);
 
     if (doc.status === 'PENDING_MANAGER' && !canApproveStep1 && !canApproveExec) {
       throw new Error('해당 부서 1차 결재 권한이 없습니다.');
@@ -636,7 +928,8 @@ export const erpService = {
         delegatorName: isDelegatedAction ? execDelegation?.delegatorName : undefined,
       });
 
-      const docNo = payload.docType === 'PO' ? (doc as PurchaseOrder).poNo : (doc as OutboundRequest).outboundNo;
+      const docNo =
+        payload.docType === 'PO' ? (doc as PurchaseOrder).poNo : (doc as OutboundRequest).outboundNo;
       appendAuditLog(
         db,
         actor,
@@ -649,9 +942,7 @@ export const erpService = {
       return wrapResponse(doc, `${docNo} 문서가 반려되었습니다.`);
     }
 
-    // APPROVAL FLOW
     if (doc.status === 'PENDING_MANAGER' && !canApproveExec) {
-      // Moves to executive approval
       doc.status = 'PENDING_EXECUTIVE';
       doc.approvalHistory.push({
         step: 1,
@@ -663,13 +954,13 @@ export const erpService = {
         comment: payload.comment || '1차 승인 완료',
         timestamp: formatNow(),
       });
-      const docNo = payload.docType === 'PO' ? (doc as PurchaseOrder).poNo : (doc as OutboundRequest).outboundNo;
+      const docNo =
+        payload.docType === 'PO' ? (doc as PurchaseOrder).poNo : (doc as OutboundRequest).outboundNo;
       appendAuditLog(db, actor, '전자결재', '1차 결재 승인', docNo, '최종 결재 단계 이관');
       saveLocalDatabase(db);
       return wrapResponse(doc, `${docNo} 1차 결재가 승인되었습니다.`);
     }
 
-    // Final Approval
     if (payload.docType === 'PO') {
       const po = doc as PurchaseOrder;
       po.status = 'APPROVED';
@@ -691,14 +982,11 @@ export const erpService = {
         '전자결재',
         isDelegatedAction ? '발주 최종 승인(비상대결)' : '발주 최종 승인',
         po.poNo,
-        isDelegatedAction
-          ? `${execDelegation?.delegatorName} 대결 승인`
-          : '입고 대기 상태로 전환'
+        isDelegatedAction ? `${execDelegation?.delegatorName} 대결 승인` : '입고 대기 상태로 전환'
       );
       saveLocalDatabase(db);
       return wrapResponse(po, `발주서(${po.poNo})가 최종 승인되어 입고 처리가 가능합니다.`);
     } else {
-      // OUTBOUND: Approval immediately deducts stock!
       const out = doc as OutboundRequest;
       for (const line of out.lines) {
         const candidateLots = db.lots
@@ -753,7 +1041,6 @@ export const erpService = {
         line.deductedLots = deductedLots;
       }
 
-      // Update current month outbound stat
       const currentMonthStat = db.monthlyStats[db.monthlyStats.length - 1];
       if (currentMonthStat) {
         const totalOutQty = out.lines.reduce((acc, l) => acc + l.requestedQty, 0);
@@ -871,7 +1158,8 @@ export const erpService = {
   // ---------------- INBOUND & LOT REGISTRATION ----------------
   async getInboundRecords(): Promise<ApiResponse<InboundRecord[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<InboundRecord[]>(API_ENDPOINTS.INBOUND);
+      const res = await remoteHttpRequest<unknown>(API_ENDPOINTS.INBOUND);
+      return wrapResponse(extractArrayPayload<InboundRecord>(res));
     }
     const db = loadLocalDatabase();
     return wrapResponse(db.inboundRecords);
@@ -879,52 +1167,78 @@ export const erpService = {
 
   async processInbound(
     payload: {
-      poId: string;
-      lines: Array<{
-        itemId: string;
-        receiveQty: number;
-        lotNo: string;
-        warehouseZone: string;
-        manufacturedDate: string;
-        expiryDate: string | null;
+      purchaseId: string | number;
+      receiverId?: string | number;
+      note?: string | null;
+      items: Array<{
+        prItemId: string | number;
+        itemId: string | number;
+        lotNumber: string;
+        manufactureDate: string | null;
+        expirationDate: string | null;
+        receivedQty: number;
       }>;
     },
     actor: User
-  ): Promise<ApiResponse<InboundRecord[]>> {
+  ): Promise<ApiResponse<InboundRecord[] | Record<string, unknown>>> {
+    if (API_CONFIG.USE_REMOTE_API) {
+      const res = await remoteHttpRequest<Record<string, unknown>>(
+        `/inbounds/purchases/${payload.purchaseId}/complete`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            receiverId: Number(payload.receiverId ?? actor.id),
+            note: payload.note ?? null,
+            items: payload.items.map((item) => ({
+              prItemId: Number(item.prItemId),
+              itemId: Number(item.itemId),
+              lotNumber: item.lotNumber.trim(),
+              manufactureDate: item.manufactureDate || null,
+              expirationDate: item.expirationDate || null,
+              receivedQty: Number(item.receivedQty),
+            })),
+          }),
+        }
+      );
+      return wrapResponse(res.data, res.message || '전량 입고 처리가 완료되었습니다.');
+    }
+
     const db = loadLocalDatabase();
-    const po = db.purchaseOrders.find((p) => p.id === payload.poId);
+    const po = db.purchaseOrders.find((p) => String(p.id) === String(payload.purchaseId));
     if (!po) throw new Error('발주서를 찾을 수 없습니다.');
-    if (po.status !== 'APPROVED' && po.status !== 'PARTIAL_INBOUND') {
-      throw new Error('최종 승인된 발주서만 입고 처리할 수 있습니다.');
+    if (po.status !== 'APPROVED') {
+      throw new Error('최종 승인(APPROVED)된 발주서만 전량 입고 처리할 수 있습니다.');
     }
 
     const createdRecords: InboundRecord[] = [];
     let totalReceivedNow = 0;
 
-    for (const lineInput of payload.lines) {
-      if (lineInput.receiveQty <= 0) continue;
-      const poLine = po.lines.find((l) => l.itemId === lineInput.itemId);
+    for (const lineInput of payload.items) {
+      if (lineInput.receivedQty <= 0) continue;
+      const poLine = po.lines.find((l) => String(l.itemId) === String(lineInput.itemId));
       if (!poLine) continue;
 
       const remaining = poLine.orderedQty - poLine.receivedQty;
-      if (lineInput.receiveQty > remaining) {
+      if (lineInput.receivedQty > remaining) {
         throw new Error(`${poLine.itemName}의 잔여 발주 수량(${remaining})을 초과할 수 없습니다.`);
       }
 
-      const item = db.items.find((i) => i.id === poLine.itemId);
+      const item = db.items.find((i) => String(i.id) === String(poLine.itemId));
       if (!item) continue;
 
-      poLine.receivedQty += lineInput.receiveQty;
-      totalReceivedNow += lineInput.receiveQty;
+      poLine.receivedQty += lineInput.receivedQty;
+      totalReceivedNow += lineInput.receivedQty;
 
-      const lotNo = lineInput.lotNo.trim();
-      const existingLot = db.lots.find((l) => l.lotNo === lotNo && l.itemId === item.id);
+      const lotNo = lineInput.lotNumber.trim();
+      const existingLot = db.lots.find(
+        (l) => l.lotNo === lotNo && String(l.itemId) === String(item.id)
+      );
       let beforeQty = 0;
-      let afterQty = lineInput.receiveQty;
+      let afterQty = lineInput.receivedQty;
 
       if (existingLot) {
         beforeQty = existingLot.quantity;
-        existingLot.quantity += lineInput.receiveQty;
+        existingLot.quantity += lineInput.receivedQty;
         existingLot.status = computeLotStatus(existingLot);
         afterQty = existingLot.quantity;
       } else {
@@ -936,10 +1250,10 @@ export const erpService = {
           itemName: item.name,
           team: item.team,
           unit: item.unit,
-          quantity: lineInput.receiveQty,
-          warehouseZone: lineInput.warehouseZone || 'A-01-01',
-          manufacturedDate: lineInput.manufacturedDate || REFERENCE_TODAY,
-          expiryDate: item.manageExpiry ? lineInput.expiryDate : null,
+          quantity: lineInput.receivedQty,
+          warehouseZone: 'A-01-01',
+          manufacturedDate: lineInput.manufactureDate || REFERENCE_TODAY,
+          expiryDate: item.manageExpiry ? lineInput.expirationDate : null,
           inboundDate: REFERENCE_TODAY,
           poNo: po.poNo,
           status: 'NORMAL',
@@ -958,11 +1272,11 @@ export const erpService = {
         sku: item.sku,
         itemName: item.name,
         lotNo,
-        receivedQty: lineInput.receiveQty,
+        receivedQty: lineInput.receivedQty,
         unit: item.unit,
-        warehouseZone: lineInput.warehouseZone || 'A-01-01',
-        manufacturedDate: lineInput.manufacturedDate || REFERENCE_TODAY,
-        expiryDate: item.manageExpiry ? lineInput.expiryDate : null,
+        warehouseZone: 'A-01-01',
+        manufacturedDate: lineInput.manufactureDate || REFERENCE_TODAY,
+        expiryDate: item.manageExpiry ? lineInput.expirationDate : null,
         receiverName: actor.name,
         receivedAt: formatNow(),
       };
@@ -977,10 +1291,10 @@ export const erpService = {
         sku: item.sku,
         itemName: item.name,
         lotNo,
-        changeQty: lineInput.receiveQty,
+        changeQty: lineInput.receivedQty,
         beforeQty,
         afterQty,
-        reason: `발주서(${po.poNo}) 입고 및 LOT 등록`,
+        reason: `발주서(${po.poNo}) 전량 입고 및 LOT 등록`,
         actorName: actor.name,
         actorRole: actor.role,
         createdAt: formatNow(),
@@ -992,7 +1306,10 @@ export const erpService = {
     }
 
     const allReceived = po.lines.every((l) => l.receivedQty >= l.orderedQty);
-    po.status = allReceived ? 'COMPLETED' : 'PARTIAL_INBOUND';
+    if (!allReceived) {
+      throw new Error('발주 수량 전량을 입고해야 완료 처리할 수 있습니다.');
+    }
+    po.status = 'COMPLETED';
 
     const currentMonthStat = db.monthlyStats[db.monthlyStats.length - 1];
     if (currentMonthStat) {
@@ -1003,18 +1320,20 @@ export const erpService = {
       db,
       actor,
       '입고 관리',
-      '발주 입고 및 LOT 등록',
+      '발주 전량 입고 및 LOT 등록',
       po.poNo,
       `${createdRecords.map((r) => `${r.lotNo}(+${r.receivedQty})`).join(', ')}`
     );
     saveLocalDatabase(db);
-    return wrapResponse(createdRecords, `발주서(${po.poNo}) 입고 및 LOT 등록이 완료되었습니다.`);
+    return wrapResponse(createdRecords, `발주서(${po.poNo}) 전량 입고 및 LOT 등록이 완료되었습니다.`);
   },
 
   // ---------------- INVENTORY & STOCKTAKE ADJUSTMENT ----------------
   async getInventoryLots(): Promise<ApiResponse<InventoryLot[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<InventoryLot[]>(API_ENDPOINTS.INVENTORY_LOTS);
+      const res = await remoteHttpRequest<unknown>(API_ENDPOINTS.INVENTORY_LOTS);
+      const rawList = extractArrayPayload<Record<string, unknown>>(res);
+      return wrapResponse(rawList.map(mapRemoteLot));
     }
     const db = loadLocalDatabase();
     return wrapResponse(
@@ -1027,45 +1346,74 @@ export const erpService = {
 
   async adjustLotStock(
     payload: {
-      lotId: string;
+      lotId: string | number;
+      checkerId?: number;
       actualQty: number;
+      expectedVersion?: number;
       reason: string;
     },
     actor: User
-  ): Promise<ApiResponse<InventoryLot>> {
+  ): Promise<ApiResponse<InventoryLot | Record<string, unknown>>> {
     if (payload.actualQty < 0) throw new Error('실사 수량은 0 이상이어야 합니다.');
     if (!payload.reason.trim()) throw new Error('보정 사유를 입력하세요.');
 
+    if (API_CONFIG.USE_REMOTE_API) {
+      let resolvedVersion = payload.expectedVersion;
+      if (resolvedVersion === undefined || resolvedVersion === null) {
+        const lotsRes = await remoteHttpRequest<unknown>('/stocktakes/lots');
+        const stocktakeLots = extractArrayPayload<Record<string, unknown>>(lotsRes);
+        const targetLot = stocktakeLots.find(
+          (l) => String(l.lotId ?? l.lot_id ?? l.id) === String(payload.lotId)
+        );
+        if (targetLot && targetLot.version !== undefined && targetLot.version !== null) {
+          resolvedVersion = Number(targetLot.version);
+        }
+      }
+
+      const res = await remoteHttpRequest<Record<string, unknown>>(
+        `/stocktakes/lots/${payload.lotId}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            checkerId: Number(payload.checkerId ?? actor.id),
+            actualQty: Number(payload.actualQty),
+            expectedVersion: Number(resolvedVersion ?? 0),
+            reason: payload.reason.trim(),
+          }),
+        }
+      );
+      return wrapResponse(res.data, res.message || '재고 실사 보정이 반영되었습니다.');
+    }
+
     const db = loadLocalDatabase();
-    const lot = db.lots.find((l) => l.id === payload.lotId);
+    const lot = db.lots.find((l) => String(l.id) === String(payload.lotId));
     if (!lot) throw new Error('LOT를 찾을 수 없습니다.');
 
     const beforeQty = lot.quantity;
     const diff = payload.actualQty - beforeQty;
-    if (diff === 0) {
-      throw new Error('전산 재고와 실사 수량이 동일합니다.');
-    }
 
     lot.quantity = payload.actualQty;
     lot.status = computeLotStatus(lot);
 
-    const adjSeq = String(db.historyRecords.length + 10).padStart(3, '0');
-    db.historyRecords.unshift({
-      id: `hist-${Date.now()}`,
-      type: 'ADJUSTMENT',
-      refDocNo: `ADJ-202611-${adjSeq}`,
-      team: lot.team,
-      sku: lot.sku,
-      itemName: lot.itemName,
-      lotNo: lot.lotNo,
-      changeQty: diff,
-      beforeQty,
-      afterQty: payload.actualQty,
-      reason: payload.reason.trim(),
-      actorName: actor.name,
-      actorRole: actor.role,
-      createdAt: formatNow(),
-    });
+    if (diff !== 0) {
+      const adjSeq = String(db.historyRecords.length + 10).padStart(3, '0');
+      db.historyRecords.unshift({
+        id: `hist-${Date.now()}`,
+        type: 'ADJUSTMENT',
+        refDocNo: `ADJ-202611-${adjSeq}`,
+        team: lot.team,
+        sku: lot.sku,
+        itemName: lot.itemName,
+        lotNo: lot.lotNo,
+        changeQty: diff,
+        beforeQty,
+        afterQty: payload.actualQty,
+        reason: payload.reason.trim(),
+        actorName: actor.name,
+        actorRole: actor.role,
+        createdAt: formatNow(),
+      });
+    }
 
     appendAuditLog(
       db,
@@ -1076,7 +1424,12 @@ export const erpService = {
       `${beforeQty} → ${payload.actualQty} (${diff > 0 ? `+${diff}` : diff}) · 사유: ${payload.reason}`
     );
     saveLocalDatabase(db);
-    return wrapResponse(lot, `LOT(${lot.lotNo}) 실사 보정이 반영되었습니다.`);
+    return wrapResponse(
+      lot,
+      diff === 0
+        ? '실사가 완료되었습니다. 재고 차이는 없습니다.'
+        : `LOT(${lot.lotNo}) 실사 보정이 반영되었습니다.`
+    );
   },
 
   // ---------------- HISTORY ----------------
@@ -1085,7 +1438,15 @@ export const erpService = {
     team?: BusinessTeam | 'ALL';
   }): Promise<ApiResponse<InventoryHistoryRecord[]>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      return remoteHttpRequest<InventoryHistoryRecord[]>(API_ENDPOINTS.HISTORY);
+      const res = await remoteHttpRequest<unknown>(API_ENDPOINTS.HISTORY);
+      let list = extractArrayPayload<Record<string, unknown>>(res).map(mapRemoteHistory);
+      if (filters?.type && filters.type !== 'ALL') {
+        list = list.filter((h) => h.type === filters.type);
+      }
+      if (filters?.team && filters.team !== 'ALL') {
+        list = list.filter((h) => h.team === filters.team);
+      }
+      return wrapResponse(list);
     }
     const db = loadLocalDatabase();
     let list = db.historyRecords;
@@ -1101,14 +1462,39 @@ export const erpService = {
   // ---------------- LIVE SYSTEM ADMIN ----------------
   adminUsers: () => remoteHttpRequest<AdminUser[]>(API_ENDPOINTS.SYSTEM_USERS),
   adminDepartments: () => remoteHttpRequest<AdminDepartment[]>(API_ENDPOINTS.SYSTEM_DEPARTMENTS),
-  adminCreateUser: (body: AdminUserInput & {loginId:string; password:string}) => remoteHttpRequest<AdminUser>(API_ENDPOINTS.SYSTEM_USERS, {method:'POST', body:JSON.stringify(body)}),
-  adminUpdateUser: (id:number, body:AdminUserInput) => remoteHttpRequest<AdminUser>(`/users/${id}`, {method:'PUT',body:JSON.stringify(body)}),
-  adminUserStatus: (id:number,isActive:boolean) => remoteHttpRequest<AdminUser>(`/users/${id}/status`, {method:'PATCH',body:JSON.stringify({isActive})}),
-  adminPassword: (id:number,password:string) => remoteHttpRequest<null>(`/users/${id}/password`, {method:'PATCH',body:JSON.stringify({password})}),
-  adminDepartmentName: (id:number,deptName:string) => remoteHttpRequest<AdminDepartment>(`/departments/${id}`, {method:'PUT',body:JSON.stringify({deptName})}),
-  adminDepartmentStatus: (id:number,isActive:boolean) => remoteHttpRequest<AdminDepartment>(`/departments/${id}/status`, {method:'PATCH',body:JSON.stringify({isActive})}),
-  adminAudits: (filters:URLSearchParams) => remoteHttpRequest<AdminAuditPage>(`/audit-logs?${filters.toString()}`),
-  adminAuditDetail: (id:number) => remoteHttpRequest<AdminAudit>(`/audit-logs/${id}`),
+  adminCreateUser: (body: AdminUserInput & { loginId: string; password: string }) =>
+    remoteHttpRequest<AdminUser>(API_ENDPOINTS.SYSTEM_USERS, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  adminUpdateUser: (id: number, body: AdminUserInput) =>
+    remoteHttpRequest<AdminUser>(`/users/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  adminUserStatus: (id: number, isActive: boolean) =>
+    remoteHttpRequest<AdminUser>(`/users/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
+  adminPassword: (id: number, password: string) =>
+    remoteHttpRequest<null>(`/users/${id}/password`, {
+      method: 'PATCH',
+      body: JSON.stringify({ password }),
+    }),
+  adminDepartmentName: (id: number, deptName: string) =>
+    remoteHttpRequest<AdminDepartment>(`/departments/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ deptName }),
+    }),
+  adminDepartmentStatus: (id: number, isActive: boolean) =>
+    remoteHttpRequest<AdminDepartment>(`/departments/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isActive }),
+    }),
+  adminAudits: (filters: URLSearchParams) =>
+    remoteHttpRequest<AdminAuditPage>(`/audit-logs?${filters.toString()}`),
+  adminAuditDetail: (id: number) => remoteHttpRequest<AdminAudit>(`/audit-logs/${id}`),
 
   // ---------------- SYSTEM ADMIN (legacy mock compatibility) ----------------
   async getSystemData(): Promise<

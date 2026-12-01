@@ -2,9 +2,9 @@ import { INITIAL_ERP_DATABASE } from '../data/mockDatabase';
 import { ApiResponse, ErpDatabaseState } from '../types/erp';
 
 /**
- * Spring Boot REST API 연동 환경 설정
- * 추후 백엔드 서버 배포 시 USE_REMOTE_API를 true로 전환하고
- * VITE_API_BASE_URL 환경 변수를 설정하면 즉시 REST API 통신으로 전환됩니다.
+- Spring Boot REST API 연동 환경 설정
+- 추후 백엔드 서버 배포 시 USE_REMOTE_API를 true로 전환하고
+- VITE_API_BASE_URL 환경 변수를 설정하면 즉시 REST API 통신으로 전환됩니다.
  */
 export const API_CONFIG = {
   USE_REMOTE_API: import.meta.env.VITE_USE_REMOTE_API === 'true',
@@ -25,9 +25,9 @@ export const API_ENDPOINTS = {
   DELEGATIONS: '/approvals/delegations',
   INBOUND: '/inbound',
   OUTBOUND: '/outbound',
-  INVENTORY_LOTS: '/inventory/lots',
+  INVENTORY_LOTS: '/inventory',
   INVENTORY_ADJUST: '/inventory/adjust',
-  HISTORY: '/history',
+  HISTORY: '/inventory/movements',  
   SYSTEM_USERS: '/users',
   SYSTEM_DEPARTMENTS: '/departments',
   SYSTEM_ROLES: '/system/roles',

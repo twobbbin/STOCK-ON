@@ -159,11 +159,17 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const handleConfirmAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustLot) return;
+
+    const expectedVersion =
+      (adjustLot as InventoryLot & { version?: number }).version ?? 0;
+
     try {
       const res = await erpService.adjustLotStock(
         {
           lotId: adjustLot.id,
+          checkerId: Number(user.id) || undefined,
           actualQty,
+          expectedVersion,
           reason: adjustReason,
         },
         user
