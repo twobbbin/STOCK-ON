@@ -146,7 +146,7 @@ public interface InboundMapper {
     )
     int insertReceipt(InboundReceiptHeader receipt);
 
-    @Select("""
+        @Select("""
         SELECT
             lot_id AS lotId,
             item_id AS itemId,
@@ -158,10 +158,8 @@ public interface InboundMapper {
         FROM inventory_lots
         WHERE item_id = #{itemId}
           AND lot_number = #{lotNumber}
-          AND manufacture_date_key =
-              IFNULL(TO_DAYS(#{manufactureDate}), 0)
-          AND expiration_date_key =
-              IFNULL(TO_DAYS(#{expirationDate}), 0)
+          AND manufacture_date <=> #{manufactureDate}
+          AND expiration_date <=> #{expirationDate}
         FOR UPDATE
         """)
     InventoryLotInfo findLotForUpdate(
