@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stockon.outbound.mapper.OutboundInventoryMapper">
+
+    <!-- 공통 LOT 조회 컬럼 -->
+    <sql id="lotColumns">
+
+        lot_id,
+        item_id,
+        lot_number,
+        manufacture_date,
+        expiration_date,
+        quantity,
+        received_at,
+        updated_at,
+        version
+
+    </sql>
+
+
+    <!-- 1. 품목 존재 여부, 활성 상태 및 소속 부서 검증 -->
+    <select id="countAvailableItem"
+            resultType="int">
+
+        SELECT COUNT(*)
+
+        FROM items
+
+        WHERE item_id = #{itemId}
+          AND department_id = #{departmentId}
+          AND is_active = TRUE
+
+    </select>
+
+
+    <!-- 2. 유효기간 관리 대상 품목 여부 조회 -->
+    <select id="findHasExpiration"
+            resultType="java.lang.Boolean">
+
+        SELECT has_expiration
+
+        FROM items
+
+        WHERE item_id = #{itemId}
+          AND is_active = TRUE
+
+    </select>
+
+
+    <!-- 3. 품목별 가용 재고 합계 조회 -->
+    <select id="sumAvailableQuantity"
+            resultType="long">
+
+        SELECT COALESCE(SUM(il.quantity), 0)
+
+        FROM inventory_lots il
+
+        INNER JOIN items i
+            ON il.item_id = i.item_id
+
+        WHERE il.item_id = #{itemId}
+          AND i.is_active = TRUE
+          AND il.quantity > 0
+          AND (
+                (
+                    i.has_expiration = TRUE
+                    AND il.expiration_date IS NOT NULL
+                    AND il.expiration_date >= CURRENT_DATE
+                )
+                OR
+                (
+                    i.has_expiration = FALSE
+                    AND (
+                        il.expiration_date IS NULL
+                        OR il.expiration_date >= CURRENT_DATE
+                    )
+                )
+          )
+
+    </select>
+
+
+    <!-- 4. FEFO 기준 LOT 조회 및 행 잠금 -->
+    <select id="findLotsByFefoForUpdate"
+            resultType="com.stockon.outbound.domain.OutboundInventoryLot"
+            useCache="false"
+            flushCache="true">
+
+        SELECT
+            <include refid="lotColumns"/>
+
+        FROM inventory_lots
+
+        WHERE item_id = #{itemId}
+          AND quantity > 0
+          AND expiration_date IS NOT NULL
+          AND expiration_date >= CURRENT_DATE
+
+        ORDER BY
+            expiration_date ASC,
+            received_at ASC,
+            lot_id ASC
+
+        FOR UPDATE
+
+    </select>
+
+
+    <!-- 5. FIFO 기준 LOT 조회 및 행 잠금 -->
+    <select id="findLotsByFifoForUpdate"
+            resultType="com.stockon.outbound.domain.OutboundInventoryLot"
+            useCache="false"
+            flushCache="true">
+
+        SELECT
+            <include refid="lotColumns"/>
+
+        FROM inventory_lots
+
+        WHERE item_id = #{itemId}
+          AND quantity > 0
+          AND (
+                expiration_date IS NULL
+                OR expiration_date >= CURRENT_DATE
+          )
+
+        ORDER BY
+            received_at ASC,
+            lot_id ASC
+
+        FOR UPDATE
+
+    </select>
+
+
+    <!-- 6. LOT 재고 차감 및 version 증가 -->
+    <update id="deductLotQuantity">
+
+        UPDATE inventory_lots
+
+        SET
+            quantity = quantity - #{deductedQty},
+            version = version + 1,
+            updated_at = CURRENT_TIMESTAMP(3)
+
+        WHERE lot_id = #{lotId}
+          AND version = #{version}
+          AND #{deductedQty} > 0
+          AND quantity >= #{deductedQty}
+          AND (
+                expiration_date IS NULL
+                OR expiration_date >= CURRENT_DATE
+          )
+
+    </update>
+
+
+    <!-- 7. 출고 재고 이동 이력 저장 -->
+    <insert id="insertOutboundMovement">
+
+        INSERT INTO inventory_movements (
+            item_id,
+            lot_id,
+            detail_id,
+            actor_id,
+            movement_type,
+            before_qty,
+            change_qty,
+            after_qty,
+            occurred_at
+        )
+        VALUES (
+            #{itemId},
+            #{lotId},
+            #{detailId},
+            #{actorId},
+            'OUTBOUND',
+            #{beforeQty},
+            #{changeQty},
+            #{afterQty},
+            CURRENT_TIMESTAMP(3)
+        )
+
+    </insert>
+
+</mapper>
