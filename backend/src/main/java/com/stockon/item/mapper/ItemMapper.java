@@ -9,10 +9,12 @@ import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import org.apache.ibatis.annotations.Mapper;
 
 import com.stockon.item.dto.ItemCreateRequest;
 import com.stockon.item.dto.ItemUpdateRequest;
 
+@Mapper
 public interface ItemMapper {
 
     // 품목 목록 조회 및 검색

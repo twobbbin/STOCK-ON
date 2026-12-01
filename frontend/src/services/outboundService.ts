@@ -1,5 +1,4 @@
 import {
-  API_CONFIG,
   API_ENDPOINTS,
   remoteHttpRequest,
 } from './apiClient';
@@ -24,15 +23,7 @@ const OUTBOUND_ENDPOINT = API_ENDPOINTS.OUTBOUND;
 
 
 // 1. 실제 API 모드 확인
-function requireRemoteApi(): void {
 
-  if (!API_CONFIG.USE_REMOTE_API) {
-    throw new Error(
-      '현재 Mock 모드입니다. 실제 출고 API가 활성화되지 않았습니다.'
-    );
-  }
-
-}
 
 
 // 2. ID 유효성 검증
@@ -120,7 +111,7 @@ async function requestOutbound<T>(
   options: RequestInit = {}
 ): Promise<OutboundApiResponse<T>> {
 
-  requireRemoteApi();
+
 
   const response = await remoteHttpRequest<T>(
     endpoint,
@@ -137,7 +128,7 @@ async function requestOutbound<T>(
     success: response.success,
     data: response.data,
     message: response.message ?? null,
-    timestamp: response.timestamp,
+    code: (response as { code?: string }).code ?? "SUCCESS",
   };
 
 }
@@ -145,7 +136,7 @@ async function requestOutbound<T>(
 
 // ======================================================
 // 5. 출고 요청 목록 조회
-// GET /api/v1/outbound
+// GET /api/outbound
 // ======================================================
 
 async function getOutboundRequests():
@@ -163,7 +154,7 @@ async function getOutboundRequests():
 
 // ======================================================
 // 6. 출고 요청 상세 조회
-// GET /api/v1/outbound/{id}
+// GET /api/outbound/{id}
 // ======================================================
 
 async function getOutboundDetail(
@@ -184,7 +175,7 @@ async function getOutboundDetail(
 
 // ======================================================
 // 7. 복수 품목 출고 요청 등록
-// POST /api/v1/outbound
+// POST /api/outbound
 // ======================================================
 
 async function createOutboundRequest(
@@ -217,7 +208,7 @@ async function createOutboundRequest(
 
 // ======================================================
 // 8. 출고 요청 취소
-// PATCH /api/v1/outbound/{id}/cancel
+// PATCH /api/outbound/{id}/cancel
 // ======================================================
 
 async function cancelOutboundRequest(

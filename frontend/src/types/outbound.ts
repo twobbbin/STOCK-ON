@@ -96,7 +96,7 @@ export interface OutboundApiResponse<T> {
   success: boolean;
   data: T;
   message: string | null;
-  timestamp: string;
+  code: string;
 }
 
 

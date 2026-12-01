@@ -1,9 +1,7 @@
 
 package com.stockon.outbound;
 
-import com.stockon.outbound.controller.OutboundController;
-import com.stockon.outbound.controller.OutboundController.CurrentUser;
-import com.stockon.outbound.controller.OutboundController.CurrentUserProvider;
+import com.stockon.common.security.JwtTokenProvider;
 import com.stockon.outbound.dto.OutboundCreateRequest;
 import com.stockon.outbound.dto.OutboundItemRequest;
 import com.stockon.outbound.service.OutboundService;
@@ -16,14 +14,9 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.web.SecurityFilterChain;
 
 import com.jayway.jsonpath.JsonPath;
 
@@ -38,19 +31,16 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = {
-                "stockon.outbound.api-enabled=false",
+                "admin.init.enabled=false",
+                "spring.datasource.url=jdbc:mysql://${DB_HOST}:${DB_PORT}/stockon_test?serverTimezone=Asia/Seoul&characterEncoding=UTF-8",
                 "server.address=127.0.0.1"
         }
-)
-@Import(
-        OutboundHttpIntegrationTest.HttpTestConfiguration.class
 )
 @Execution(ExecutionMode.SAME_THREAD)
 class OutboundHttpIntegrationTest {
@@ -65,7 +55,9 @@ class OutboundHttpIntegrationTest {
     private OutboundService outboundService;
 
     @Autowired
-    private TestCurrentUserProvider currentUserProvider;
+    private JwtTokenProvider jwtTokenProvider;
+
+    private String accessToken;
 
     private HttpClient httpClient;
 
@@ -89,7 +81,7 @@ class OutboundHttpIntegrationTest {
             new ArrayList<>();
 
     private static final String BASE_PATH =
-            "/api/v1/outbound";
+            "/api/outbound";
 
     private static final String POST_PURPOSE =
             "실제 HTTP 복수 품목 출고 테스트";
@@ -99,66 +91,6 @@ class OutboundHttpIntegrationTest {
     // 1. 테스트 전용 인증 및 Spring 설정
     // ========================================
 
-    static class TestCurrentUserProvider
-            implements CurrentUserProvider {
-
-        private final AtomicReference<CurrentUser>
-                currentUser = new AtomicReference<>();
-
-        @Override
-        public CurrentUser getCurrentUser() {
-            return currentUser.get();
-        }
-
-        public void setCurrentUser(CurrentUser user) {
-            currentUser.set(user);
-        }
-
-        public void clear() {
-            currentUser.set(null);
-        }
-    }
-
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class HttpTestConfiguration {
-
-        @Bean
-        TestCurrentUserProvider testCurrentUserProvider() {
-
-            return new TestCurrentUserProvider();
-        }
-
-        @Bean
-        OutboundController testOutboundController(
-                OutboundService outboundService,
-                TestCurrentUserProvider currentUserProvider
-        ) {
-
-            return new OutboundController(
-                    outboundService,
-                    currentUserProvider
-            );
-        }
-
-        @Bean
-        SecurityFilterChain testSecurityFilterChain(
-                HttpSecurity http
-        ) throws Exception {
-
-            http
-                    .csrf(csrf -> csrf.disable())
-                    .authorizeHttpRequests(
-                            auth -> auth
-                                    .anyRequest()
-                                    .permitAll()
-                    );
-
-            return http.build();
-        }
-    }
-
-
     // ========================================
     // 2. 테스트 초기화 및 데이터 정리
     // ========================================
@@ -166,6 +98,9 @@ class OutboundHttpIntegrationTest {
     @BeforeEach
     void setUp() {
 
+        assertEquals("stockon_test", jdbcTemplate.queryForObject("SELECT DATABASE()", String.class),
+                "Run only against isolated stockon_test database");
+        requesterId = null;
         httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
@@ -179,14 +114,14 @@ class OutboundHttpIntegrationTest {
         assertNotNull(departmentId);
         assertNotNull(otherDepartmentId);
 
-        currentUserProvider.clear();
+        accessToken = null;
     }
 
 
     @AfterEach
     void tearDown() {
 
-        currentUserProvider.clear();
+        accessToken = null;
 
         // 테스트 품목의 재고 변동 이력 정리
         for (Long itemId : createdItemIds) {
@@ -557,38 +492,20 @@ class OutboundHttpIntegrationTest {
 
     private void loginAsStaff() {
 
-        currentUserProvider.setCurrentUser(
-                new CurrentUser(
-                        requesterId != null
-                                ? requesterId : 1L,
-                        departmentId,
-                        "ROLE_STAFF"
-                )
-        );
+        if (requesterId == null) requesterId = createUser(departmentId);
+        accessToken = jwtTokenProvider.generateToken(requesterId);
     }
 
 
     private void loginAsDirector() {
 
-        currentUserProvider.setCurrentUser(
-                new CurrentUser(
-                        2L,
-                        null,
-                        "ROLE_DIRECTOR"
-                )
-        );
+        accessToken = jwtTokenProvider.generateToken(createUser(null, "ROLE_DIRECTOR"));
     }
 
 
     private void loginAsAdmin() {
 
-        currentUserProvider.setCurrentUser(
-                new CurrentUser(
-                        3L,
-                        null,
-                        "ROLE_SYS_ADMIN"
-                )
-        );
+        accessToken = jwtTokenProvider.generateToken(createUser(null, "ROLE_SYS_ADMIN"));
     }
 
 
@@ -616,6 +533,8 @@ class OutboundHttpIntegrationTest {
                                 "Accept",
                                 "application/json"
                         );
+
+        if (accessToken != null) builder.header("Authorization", "Bearer " + accessToken);
 
         if (json != null) {
 
@@ -1057,7 +976,7 @@ class OutboundHttpIntegrationTest {
                         String.class
                 );
 
-        assertEquals("stockon", databaseName);
+        assertEquals("stockon_test", databaseName);
 
         loginAsStaff();
 
@@ -1090,12 +1009,12 @@ class OutboundHttpIntegrationTest {
         assertNotNull(
                 JsonPath.read(
                         response.body(),
-                        "$.timestamp"
+                        "$.code"
                 )
         );
 
         assertEquals(
-                "출고 요청 목록 조회 성공",
+                "요청 성공",
                 JsonPath.read(
                         response.body(),
                         "$.message"
@@ -1130,7 +1049,7 @@ class OutboundHttpIntegrationTest {
     void unauthenticatedHttpTest()
             throws Exception {
 
-        currentUserProvider.clear();
+        accessToken = null;
 
         HttpResponse<String> response =
                 sendGet(BASE_PATH);
@@ -1138,7 +1057,7 @@ class OutboundHttpIntegrationTest {
         assertHttpResponse(response, 401, false);
 
         assertEquals(
-                "로그인이 필요합니다.",
+                "인증이 필요하거나 토큰이 유효하지 않습니다.",
                 JsonPath.read(
                         response.body(),
                         "$.message"
@@ -1160,7 +1079,7 @@ class OutboundHttpIntegrationTest {
         assertHttpResponse(response, 403, false);
 
         assertEquals(
-                "출고 기능 접근 권한이 없습니다.",
+                "해당 기능에 대한 접근 권한이 없습니다.",
                 JsonPath.read(
                         response.body(),
                         "$.message"
@@ -1833,13 +1752,7 @@ class OutboundHttpIntegrationTest {
                 anotherUserId
         );
 
-        currentUserProvider.setCurrentUser(
-                new CurrentUser(
-                        anotherUserId,
-                        departmentId,
-                        "ROLE_STAFF"
-                )
-        );
+        accessToken = jwtTokenProvider.generateToken(anotherUserId);
 
         HttpResponse<String> response =
                 cancelOutboundByHttp(outboundId);
@@ -2233,9 +2146,7 @@ class OutboundHttpIntegrationTest {
     // ========================================
 
     private void loginAsManager(Long managerId) {
-        currentUserProvider.setCurrentUser(
-                new CurrentUser(managerId, departmentId, "ROLE_MANAGER")
-        );
+        accessToken = jwtTokenProvider.generateToken(managerId);
     }
 
     // 테스트 31. 부서장 소속 부서 목록 조회
@@ -2350,7 +2261,7 @@ class OutboundHttpIntegrationTest {
     @Test
     void unauthenticatedCreateDeniedHttpTest() throws Exception {
         preparePostTestData();
-        currentUserProvider.clear();
+        accessToken = null;
         assertRejectedPost(validPostRequestJson(), 401);
         assertInitialStockUnchanged();
     }
@@ -2359,9 +2270,17 @@ class OutboundHttpIntegrationTest {
     @Test
     void missingDepartmentDeniedHttpTest() throws Exception {
         preparePostTestData();
-        currentUserProvider.setCurrentUser(new CurrentUser(requesterId, null, "ROLE_STAFF"));
-        assertHttpResponse(sendGet(BASE_PATH), 403, false);
-        assertRejectedPost(validPostRequestJson(), 403);
+        // DB 제약조건상 부서 없는 STAFF 생성 자체가 불가능하다.
+        org.springframework.dao.DataAccessException error = assertThrows(
+                org.springframework.dao.DataAccessException.class,
+                () -> createUser(null, "ROLE_STAFF"));
+        Throwable cause = error.getMostSpecificCause();
+        assertInstanceOf(java.sql.SQLException.class, cause);
+        assertEquals(3819, ((java.sql.SQLException) cause).getErrorCode(),
+                "Expected MySQL CHECK constraint violation");
+        accessToken = jwtTokenProvider.generateToken(Long.MAX_VALUE);
+        assertHttpResponse(sendGet(BASE_PATH), 401, false);
+        assertRejectedPost(validPostRequestJson(), 401);
         assertInitialStockUnchanged();
     }
 }

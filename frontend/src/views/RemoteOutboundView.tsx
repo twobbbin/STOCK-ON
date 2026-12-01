@@ -53,7 +53,7 @@ export interface RemoteOutboundUser {
     | 'ROLE_STAFF'
     | 'ROLE_MANAGER'
     | 'ROLE_DIRECTOR'
-    | 'ROLE_ADMIN';
+    | 'ROLE_SYS_ADMIN';
 }
 
 

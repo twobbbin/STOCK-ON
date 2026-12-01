@@ -69,4 +69,15 @@ public interface OutboundMapper {
             @Param("requesterId") Long requesterId
     );
 
+    @org.apache.ibatis.annotations.Select("""
+        SELECT i.item_id, i.item_code AS sku, i.item_name, i.unit, i.has_expiration,
+               SUM(l.quantity) AS available_qty
+        FROM items i JOIN inventory_lots l ON l.item_id = i.item_id
+        WHERE i.department_id = #{departmentId} AND i.is_active = 1 AND l.quantity > 0
+          AND (l.expiration_date IS NULL OR l.expiration_date >= CURRENT_DATE)
+          AND (i.has_expiration = 0 OR l.expiration_date IS NOT NULL)
+        GROUP BY i.item_id, i.item_code, i.item_name, i.unit, i.has_expiration
+        ORDER BY i.item_name, i.item_id
+        """)
+    List<com.stockon.outbound.dto.OutboundItemOption> findAvailableItems(@Param("departmentId") Long departmentId);
 }

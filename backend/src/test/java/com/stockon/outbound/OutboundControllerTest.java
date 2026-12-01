@@ -2,8 +2,21 @@
 package com.stockon.outbound;
 
 import com.stockon.outbound.controller.OutboundController;
-import com.stockon.outbound.controller.OutboundController.CurrentUser;
-import com.stockon.outbound.controller.OutboundController.CurrentUserProvider;
+import com.stockon.common.security.CustomUserDetails;
+import com.stockon.common.security.JwtAuthenticationEntryPoint;
+import com.stockon.common.exception.BusinessException;
+import com.stockon.common.exception.ErrorCode;
+import com.stockon.user.domain.Role;
+import com.stockon.user.domain.User;
+import com.stockon.outbound.mapper.OutboundMapper;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.security.authorization.method.AuthorizationManagerBeforeMethodInterceptor;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.method.annotation.AuthenticationPrincipalArgumentResolver;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import com.stockon.outbound.domain.OutboundStatus;
 
@@ -43,12 +56,12 @@ class OutboundControllerTest {
 
     private OutboundService outboundService;
 
-    private CurrentUserProvider currentUserProvider;
+    private OutboundController controller;
 
     private LocalValidatorFactoryBean validator;
 
     private static final String BASE_URL =
-            "/api/v1/outbound";
+            "/api/outbound";
 
     private static final Long DEPARTMENT_ID = 1L;
 
@@ -70,14 +83,11 @@ class OutboundControllerTest {
         outboundService =
                 mock(OutboundService.class);
 
-        currentUserProvider =
-                mock(CurrentUserProvider.class);
-
-        OutboundController controller =
-                new OutboundController(
-                        outboundService,
-                        currentUserProvider
-                );
+        controller = new OutboundController(outboundService, mock(OutboundMapper.class));
+        ProxyFactory proxyFactory = new ProxyFactory(controller);
+        proxyFactory.setProxyTargetClass(true);
+        proxyFactory.addAdvisor(AuthorizationManagerBeforeMethodInterceptor.preAuthorize());
+        OutboundController securedController = (OutboundController) proxyFactory.getProxy();
 
         validator =
                 new LocalValidatorFactoryBean();
@@ -85,7 +95,17 @@ class OutboundControllerTest {
         validator.afterPropertiesSet();
 
         mockMvc = MockMvcBuilders
-                .standaloneSetup(controller)
+                .standaloneSetup(securedController)
+                .setCustomArgumentResolvers(new AuthenticationPrincipalArgumentResolver())
+                .addFilters((request, response, chain) -> {
+                    if (SecurityContextHolder.getContext().getAuthentication() == null) {
+                        new JwtAuthenticationEntryPoint().commence(
+                            (HttpServletRequest) request, (HttpServletResponse) response,
+                            new InsufficientAuthenticationException("Authentication required"));
+                    } else {
+                        chain.doFilter(request, response);
+                    }
+                })
                 .setControllerAdvice(
                         new OutboundExceptionHandler()
                 )
@@ -97,6 +117,7 @@ class OutboundControllerTest {
     @AfterEach
     void tearDown() {
 
+        SecurityContextHolder.clearContext();
         if (validator != null) {
             validator.close();
         }
@@ -104,60 +125,25 @@ class OutboundControllerTest {
 
 
     // 2. 일반사원 인증 설정
-    private void loginAsStaff() {
-
-        when(currentUserProvider.getCurrentUser())
-                .thenReturn(
-                        new CurrentUser(
-                                STAFF_ID,
-                                DEPARTMENT_ID,
-                                "ROLE_STAFF"
-                        )
-                );
+    private CustomUserDetails principal(Long id, Long departmentId, Role role) {
+        User user = mock(User.class);
+        when(user.getUserId()).thenReturn(id);
+        when(user.getDepartmentId()).thenReturn(departmentId);
+        when(user.getRole()).thenReturn(role);
+        when(user.getIsActive()).thenReturn(true);
+        return new CustomUserDetails(user);
     }
 
-
-    // 3. 부서장 인증 설정
-    private void loginAsManager() {
-
-        when(currentUserProvider.getCurrentUser())
-                .thenReturn(
-                        new CurrentUser(
-                                MANAGER_ID,
-                                DEPARTMENT_ID,
-                                "ROLE_MANAGER"
-                        )
-                );
+    private void login(Long id, Long departmentId, Role role) {
+        CustomUserDetails user = principal(id, departmentId, role);
+        SecurityContextHolder.getContext().setAuthentication(
+            new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()));
     }
 
-
-    // 4. 임원 인증 설정
-    private void loginAsDirector() {
-
-        when(currentUserProvider.getCurrentUser())
-                .thenReturn(
-                        new CurrentUser(
-                                DIRECTOR_ID,
-                                null,
-                                "ROLE_DIRECTOR"
-                        )
-                );
-    }
-
-
-    // 5. 시스템 관리자 인증 설정
-    private void loginAsAdmin() {
-
-        when(currentUserProvider.getCurrentUser())
-                .thenReturn(
-                        new CurrentUser(
-                                ADMIN_ID,
-                                null,
-                                "ROLE_ADMIN"
-                        )
-                );
-    }
-
+    private void loginAsStaff() { login(STAFF_ID, DEPARTMENT_ID, Role.ROLE_STAFF); }
+    private void loginAsManager() { login(MANAGER_ID, DEPARTMENT_ID, Role.ROLE_MANAGER); }
+    private void loginAsDirector() { login(DIRECTOR_ID, null, Role.ROLE_DIRECTOR); }
+    private void loginAsAdmin() { login(ADMIN_ID, null, Role.ROLE_SYS_ADMIN); }
 
     // 6. 정상 출고 요청 JSON
     private String validRequestJson() {
@@ -304,7 +290,7 @@ class OutboundControllerTest {
                 .andExpect(jsonPath("$.data[0].outboundId").value(100))
                 .andExpect(jsonPath("$.data[0].departmentId").value(1))
                 .andExpect(jsonPath("$.data[0].status").value("PENDING"))
-                .andExpect(jsonPath("$.timestamp").exists());
+                .andExpect(jsonPath("$.code").exists());
 
         verify(outboundService)
                 .getOutboundRequests(DEPARTMENT_ID);
@@ -435,7 +421,7 @@ class OutboundControllerTest {
                 .andExpect(jsonPath("$.data.status").value("PENDING"))
                 .andExpect(jsonPath("$.data.items.length()").value(2))
                 .andExpect(jsonPath("$.message").value("출고 요청 등록 성공"))
-                .andExpect(jsonPath("$.timestamp").exists());
+                .andExpect(jsonPath("$.code").exists());
 
 
         ArgumentCaptor<OutboundCreateRequest> captor =
@@ -502,7 +488,7 @@ class OutboundControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.message").value("출고 요청 취소 성공"))
-                .andExpect(jsonPath("$.timestamp").exists());
+                .andExpect(jsonPath("$.code").exists());
 
         verify(outboundService)
                 .cancelOutboundRequest(
@@ -713,8 +699,7 @@ class OutboundControllerTest {
     void unauthenticatedUserTest()
             throws Exception {
 
-        when(currentUserProvider.getCurrentUser())
-                .thenReturn(null);
+        SecurityContextHolder.clearContext();
 
         mockMvc.perform(
                         get(BASE_URL)
@@ -722,7 +707,7 @@ class OutboundControllerTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(
-                        "로그인이 필요합니다."
+                        "인증이 필요하거나 토큰이 유효하지 않습니다."
                 ));
 
         verifyNoInteractions(outboundService);
@@ -743,7 +728,7 @@ class OutboundControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(
-                        "출고 기능 접근 권한이 없습니다."
+                        "해당 기능에 대한 접근 권한이 없습니다."
                 ));
 
         verifyNoInteractions(outboundService);
@@ -766,7 +751,7 @@ class OutboundControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(
-                        "출고 요청 및 취소 권한이 없습니다."
+                        "해당 기능에 대한 접근 권한이 없습니다."
                 ));
 
         verifyNoInteractions(outboundService);
@@ -790,7 +775,7 @@ class OutboundControllerTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value(
-                        "출고 요청 및 취소 권한이 없습니다."
+                        "해당 기능에 대한 접근 권한이 없습니다."
                 ));
 
         verifyNoInteractions(outboundService);
@@ -803,23 +788,9 @@ class OutboundControllerTest {
     void missingDepartmentTest()
             throws Exception {
 
-        when(currentUserProvider.getCurrentUser())
-                .thenReturn(
-                        new CurrentUser(
-                                STAFF_ID,
-                                null,
-                                "ROLE_STAFF"
-                        )
-                );
-
-        mockMvc.perform(
-                        get(BASE_URL)
-                )
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.success").value(false))
-                .andExpect(jsonPath("$.message").value(
-                        "유효한 소속 부서가 없습니다."
-                ));
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> controller.list(principal(STAFF_ID, null, Role.ROLE_STAFF)));
+        assertEquals(ErrorCode.ACCESS_DENIED, error.getErrorCode());
 
         verifyNoInteractions(outboundService);
     }
@@ -925,7 +896,7 @@ class OutboundControllerTest {
                 .andExpect(jsonPath("$.message").value(
                         "데이터베이스 처리 중 오류가 발생했습니다."
                 ))
-                .andExpect(jsonPath("$.timestamp").exists());
+                .andExpect(jsonPath("$.code").exists());
 
         verify(outboundService)
                 .getOutboundRequests(DEPARTMENT_ID);

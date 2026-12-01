@@ -16,7 +16,7 @@ import { InboundView } from './views/InboundView';
 import { InventoryView } from './views/InventoryView';
 import { ItemManagementView } from './views/ItemManagementView';
 import { LoginView } from './views/LoginView';
-import { OutboundView } from './views/OutboundView';
+import { ConnectedOutboundView } from './views/ConnectedOutboundView';
 import { PurchaseOrderView } from './views/PurchaseOrderView';
 import { SystemAdminView } from './views/SystemAdminView';
 
@@ -177,9 +177,8 @@ export default function App() {
             />
           )}
           {visibleMenu === 'outbound' && (
-            <OutboundView
+            <ConnectedOutboundView
               user={user}
-              policy={currentPolicy}
               onNotify={notify}
               onDataChanged={handleDataChanged}
             />

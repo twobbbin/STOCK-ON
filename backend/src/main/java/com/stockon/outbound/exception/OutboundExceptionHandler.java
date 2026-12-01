@@ -2,7 +2,9 @@
 package com.stockon.outbound.exception;
 
 import com.stockon.outbound.controller.OutboundController;
-import com.stockon.outbound.controller.OutboundController.ApiResponse;
+import com.stockon.common.response.ApiResponse;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.core.annotation.Order;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -18,10 +20,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
 import java.util.stream.Collectors;
 
 @Slf4j
+@Order(-100)
 @RestControllerAdvice(
         assignableTypes = OutboundController.class
 )
@@ -191,23 +193,10 @@ public class OutboundExceptionHandler {
     }
 
 
-    // 8. 예상하지 못한 서버 오류
-    @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiResponse<Void>> handleException(
-            Exception e
-    ) {
-
-        log.error(
-                "출고 API에서 예상하지 못한 오류 발생",
-                e
-        );
-
-        return errorResponse(
-                HttpStatus.INTERNAL_SERVER_ERROR,
-                "서버 내부 오류가 발생했습니다."
-        );
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleDenied(AccessDeniedException e) {
+        return errorResponse(HttpStatus.FORBIDDEN, "해당 기능에 대한 접근 권한이 없습니다.");
     }
-
 
     // 9. 공통 오류 응답 생성
     private ResponseEntity<ApiResponse<Void>> errorResponse(
@@ -216,12 +205,7 @@ public class OutboundExceptionHandler {
     ) {
 
         ApiResponse<Void> response =
-                new ApiResponse<>(
-                        false,
-                        null,
-                        message,
-                        Instant.now().toString()
-                );
+                ApiResponse.error(status.value() == 403 ? "ACCESS_DENIED" : status.value() == 409 ? "CONFLICT" : status.value() == 400 ? "INVALID_INPUT" : "INTERNAL_SERVER_ERROR", message);
 
         return ResponseEntity
                 .status(status)
