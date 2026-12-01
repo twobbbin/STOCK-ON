@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stockon.purchase.mapper.PurchaseRequestMapper">
+
+    <select id="findUserContext" resultType="com.stockon.purchase.dto.PurchaseRequestDto$UserContext">
+        SELECT u.user_id, u.department_id, d.dept_name AS department_name, u.name AS full_name, u.role, u.is_active
+        FROM users u
+        LEFT JOIN departments d ON u.department_id = d.department_id
+        WHERE u.user_id = #{userId}
+    </select>
+
+    <select id="findFirstActiveUser" resultType="com.stockon.purchase.dto.PurchaseRequestDto$UserContext">
+        SELECT u.user_id, u.department_id, d.dept_name AS department_name, u.name AS full_name, u.role, u.is_active
+        FROM users u
+        LEFT JOIN departments d ON u.department_id = d.department_id
+        WHERE u.is_active = 1
+        ORDER BY u.user_id ASC
+        LIMIT 1
+    </select>
+
+    <select id="findDepartmentIdByName" resultType="java.lang.Long">
+        SELECT department_id
+        FROM departments
+        WHERE dept_name = #{departmentName}
+        LIMIT 1
+    </select>
+
+    <select id="isSupplierActive" resultType="java.lang.Boolean">
+        SELECT is_active
+        FROM suppliers
+        WHERE supplier_id = #{supplierId}
+    </select>
+
+    <select id="findItemInfo" resultType="com.stockon.purchase.dto.PurchaseRequestDto$ItemInfo">
+        SELECT item_id, department_id, item_code AS sku, item_name AS name,
+               unit, unit_price, is_active
+        FROM items
+        WHERE item_id = #{itemId}
+    </select>
+
+    <insert id="insertHeader" useGeneratedKeys="true" keyProperty="holder.id">
+        INSERT INTO purchase_requests (
+            request_no, department_id, supplier_id, requester_id, status, total_amount, request_reason, expected_date
+        ) VALUES (
+            #{requestNo}, #{departmentId}, #{supplierId}, #{requesterId}, #{status}, #{totalAmount}, #{requestReason},
+            NULLIF(#{expectedDate}, '')
+        )
+    </insert>
+
+    <insert id="insertItem">
+        INSERT INTO purchase_request_items (
+            purchase_id, item_id, requested_qty, unit_price
+        ) VALUES (
+            #{purchaseId}, #{itemId}, #{orderedQty}, #{unitPrice}
+        )
+    </insert>
+
+    <select id="findAll" resultType="com.stockon.purchase.dto.PurchaseRequestDto$Response">
+        SELECT CAST(pr.purchase_id AS CHAR) AS id,
+               pr.request_no AS po_no,
+               d.dept_name AS team,
+               CAST(pr.supplier_id AS CHAR) AS supplier_id,
+               s.supplier_name,
+               CAST(pr.requester_id AS CHAR) AS requester_id,
+               u.name AS requester_name,
+               DATE_FORMAT(pr.requested_at, '%Y-%m-%d') AS request_date,
+               COALESCE(DATE_FORMAT(pr.expected_date, '%Y-%m-%d'), DATE_FORMAT(DATE_ADD(pr.requested_at, INTERVAL s.lead_time_days DAY), '%Y-%m-%d')) AS expected_date,
+               pr.total_amount,
+               CASE WHEN pr.status = 'PENDING' THEN 'PENDING_MANAGER' ELSE pr.status END AS status,
+               pr.request_reason AS note
+        FROM purchase_requests pr
+        JOIN departments d ON pr.department_id = d.department_id
+        JOIN suppliers s ON pr.supplier_id = s.supplier_id
+        JOIN users u ON pr.requester_id = u.user_id
+        <where>
+            <if test="departmentId != null">
+                AND pr.department_id = #{departmentId}
+            </if>
+            <if test="status != null and status != '' and status != 'ALL'">
+                AND pr.status = #{status}
+            </if>
+        </where>
+        ORDER BY pr.purchase_id DESC
+    </select>
+
+    <select id="findById" resultType="com.stockon.purchase.dto.PurchaseRequestDto$Response">
+        SELECT CAST(pr.purchase_id AS CHAR) AS id,
+               pr.request_no AS po_no,
+               d.dept_name AS team,
+               CAST(pr.supplier_id AS CHAR) AS supplier_id,
+               s.supplier_name,
+               CAST(pr.requester_id AS CHAR) AS requester_id,
+               u.name AS requester_name,
+               DATE_FORMAT(pr.requested_at, '%Y-%m-%d') AS request_date,
+               COALESCE(DATE_FORMAT(pr.expected_date, '%Y-%m-%d'), DATE_FORMAT(DATE_ADD(pr.requested_at, INTERVAL s.lead_time_days DAY), '%Y-%m-%d')) AS expected_date,
+               pr.total_amount,
+               CASE WHEN pr.status = 'PENDING' THEN 'PENDING_MANAGER' ELSE pr.status END AS status,
+               pr.request_reason AS note
+        FROM purchase_requests pr
+        JOIN departments d ON pr.department_id = d.department_id
+        JOIN suppliers s ON pr.supplier_id = s.supplier_id
+        JOIN users u ON pr.requester_id = u.user_id
+        WHERE pr.purchase_id = #{purchaseId}
+    </select>
+
+    <select id="findLinesByPurchaseId" resultType="com.stockon.purchase.dto.PurchaseRequestDto$LineResponse">
+        SELECT CAST(pri.item_id AS CHAR) AS item_id,
+               i.item_code AS sku,
+               i.item_name,
+               i.unit,
+               pri.unit_price,
+               pri.requested_qty AS ordered_qty,
+               COALESCE((
+                   SELECT SUM(iri.received_qty)
+                   FROM inbound_receipts ir
+                   JOIN inbound_receipt_items iri ON ir.inbound_id = iri.inbound_id
+                   WHERE ir.purchase_id = pri.purchase_id AND iri.item_id = pri.item_id
+               ), 0) AS received_qty
+        FROM purchase_request_items pri
+        JOIN items i ON pri.item_id = i.item_id
+        WHERE pri.purchase_id = #{purchaseId}
+        ORDER BY pri.pr_item_id ASC
+    </select>
+
+    <select id="findApprovalEntries" resultType="com.stockon.purchase.dto.PurchaseRequestDto$ApprovalEntry">
+        SELECT ROW_NUMBER() OVER (ORDER BY ah.history_id ASC) AS step,
+               CASE
+                   WHEN ah.action = 'REJECTED' THEN '결재 반려'
+                   WHEN ah.approval_mode = 'EMERGENCY_PROXY' THEN '총괄 최종 결재 [비상대결]'
+                   WHEN ah.approver_role IN ('ROLE_DIRECTOR', 'EXECUTIVE', 'SYSTEM_ADMIN') THEN '총괄 최종 결재'
+                   ELSE '부서 1차 결재'
+               END AS step_name,
+               CAST(ah.approver_id AS CHAR) AS approver_id,
+               u.name AS approver_name,
+               CASE ah.approver_role
+                   WHEN 'ROLE_STAFF' THEN 'GENERAL_STAFF'
+                   WHEN 'ROLE_MANAGER' THEN 'DEPT_MANAGER'
+                   WHEN 'ROLE_DIRECTOR' THEN 'EXECUTIVE'
+                   WHEN 'ROLE_SYS_ADMIN' THEN 'SYSTEM_ADMIN'
+                   ELSE ah.approver_role
+               END AS approver_role,
+               CASE WHEN ah.approval_mode = 'EMERGENCY_PROXY' AND ah.action = 'APPROVED' THEN 'DELEGATED_APPROVED' ELSE ah.action END AS action,
+               COALESCE(ah.comment, '') AS comment,
+               DATE_FORMAT(ah.acted_at, '%Y-%m-%d %H:%i') AS timestamp,
+               CASE WHEN ah.approval_mode = 'EMERGENCY_PROXY' THEN TRUE ELSE FALSE END AS is_delegated
+        FROM approval_histories ah
+        JOIN users u ON ah.approver_id = u.user_id
+        WHERE ah.purchase_id = #{purchaseId}
+        ORDER BY ah.history_id ASC
+    </select>
+
+    <update id="cancelPurchase">
+        UPDATE purchase_requests
+        SET status = 'CANCELLED',
+            cancelled_at = NOW()
+        WHERE purchase_id = #{purchaseId}
+          AND status IN ('PENDING', 'PENDING_MANAGER', 'PENDING_EXECUTIVE')
+    </update>
+
+</mapper>

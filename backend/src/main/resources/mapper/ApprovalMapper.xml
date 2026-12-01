@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stockon.approval.mapper.ApprovalMapper">
+
+    <select id="findAllDelegations" resultType="com.stockon.approval.dto.ApprovalDto$DelegationResponse">
+        SELECT CAST(ed.delegation_id AS CHAR) AS id,
+               CAST(ed.delegator_id AS CHAR) AS delegator_id,
+               u1.name AS delegator_name,
+               CASE u1.role
+                   WHEN 'ROLE_STAFF' THEN 'GENERAL_STAFF'
+                   WHEN 'ROLE_MANAGER' THEN 'DEPT_MANAGER'
+                   WHEN 'ROLE_DIRECTOR' THEN 'EXECUTIVE'
+                   WHEN 'ROLE_SYS_ADMIN' THEN 'SYSTEM_ADMIN'
+                   ELSE u1.role
+               END AS delegator_role,
+               CAST(ed.delegate_id AS CHAR) AS delegate_id,
+               u2.name AS delegate_name,
+               COALESCE(d2.dept_name, '전사운영팀') AS delegate_department,
+               DATE_FORMAT(ed.start_date, '%Y-%m-%d') AS start_date,
+               DATE_FORMAT(ed.end_date, '%Y-%m-%d') AS end_date,
+               ed.reason,
+               ed.is_active AS active,
+               DATE_FORMAT(ed.created_at, '%Y-%m-%d %H:%i') AS created_at
+        FROM emergency_delegations ed
+        JOIN users u1 ON ed.delegator_id = u1.user_id
+        JOIN users u2 ON ed.delegate_id = u2.user_id
+        LEFT JOIN departments d2 ON u2.department_id = d2.department_id
+        ORDER BY ed.delegation_id DESC
+    </select>
+
+    <select id="findDelegationById" resultType="com.stockon.approval.dto.ApprovalDto$DelegationResponse">
+        SELECT CAST(ed.delegation_id AS CHAR) AS id,
+               CAST(ed.delegator_id AS CHAR) AS delegator_id,
+               u1.name AS delegator_name,
+               CASE u1.role
+                   WHEN 'ROLE_STAFF' THEN 'GENERAL_STAFF'
+                   WHEN 'ROLE_MANAGER' THEN 'DEPT_MANAGER'
+                   WHEN 'ROLE_DIRECTOR' THEN 'EXECUTIVE'
+                   WHEN 'ROLE_SYS_ADMIN' THEN 'SYSTEM_ADMIN'
+                   ELSE u1.role
+               END AS delegator_role,
+               CAST(ed.delegate_id AS CHAR) AS delegate_id,
+               u2.name AS delegate_name,
+               COALESCE(d2.dept_name, '전사운영팀') AS delegate_department,
+               DATE_FORMAT(ed.start_date, '%Y-%m-%d') AS start_date,
+               DATE_FORMAT(ed.end_date, '%Y-%m-%d') AS end_date,
+               ed.reason,
+               ed.is_active AS active,
+               DATE_FORMAT(ed.created_at, '%Y-%m-%d %H:%i') AS created_at
+        FROM emergency_delegations ed
+        JOIN users u1 ON ed.delegator_id = u1.user_id
+        JOIN users u2 ON ed.delegate_id = u2.user_id
+        LEFT JOIN departments d2 ON u2.department_id = d2.department_id
+        WHERE ed.delegation_id = #{delegationId}
+    </select>
+
+    <select id="findActiveExecDelegationsForUser" resultType="com.stockon.approval.dto.ApprovalDto$DelegationResponse">
+        SELECT CAST(ed.delegation_id AS CHAR) AS id,
+               CAST(ed.delegator_id AS CHAR) AS delegator_id,
+               u1.name AS delegator_name,
+               CASE u1.role
+                   WHEN 'ROLE_DIRECTOR' THEN 'EXECUTIVE'
+                   ELSE u1.role
+               END AS delegator_role,
+               CAST(ed.delegate_id AS CHAR) AS delegate_id,
+               u2.name AS delegate_name,
+               COALESCE(d2.dept_name, '전사운영팀') AS delegate_department,
+               DATE_FORMAT(ed.start_date, '%Y-%m-%d') AS start_date,
+               DATE_FORMAT(ed.end_date, '%Y-%m-%d') AS end_date,
+               ed.reason,
+               ed.is_active AS active,
+               DATE_FORMAT(ed.created_at, '%Y-%m-%d %H:%i') AS created_at
+        FROM emergency_delegations ed
+        JOIN users u1 ON ed.delegator_id = u1.user_id
+        JOIN users u2 ON ed.delegate_id = u2.user_id
+        LEFT JOIN departments d2 ON u2.department_id = d2.department_id
+        WHERE ed.delegate_id = #{delegateId}
+          AND ed.is_active = 1
+          AND CURDATE() BETWEEN ed.start_date AND ed.end_date
+          AND u1.role IN ('ROLE_DIRECTOR', 'EXECUTIVE')
+        ORDER BY ed.delegation_id DESC
+    </select>
+
+    <insert id="insertDelegation" useGeneratedKeys="true" keyProperty="holder.id">
+        INSERT INTO emergency_delegations (
+            delegator_id, delegate_id, start_date, end_date, reason, is_active
+        ) VALUES (
+            #{req.delegatorId}, #{req.delegateId}, #{req.startDate}, #{req.endDate}, #{req.reason},
+            CASE WHEN #{req.active} = true THEN 1 ELSE 0 END
+        )
+    </insert>
+
+    <update id="toggleDelegation">
+        UPDATE emergency_delegations
+        SET is_active = CASE WHEN is_active = 1 THEN 0 ELSE 1 END
+        WHERE delegation_id = #{delegationId}
+    </update>
+
+    <select id="findPurchaseHeader" resultType="com.stockon.approval.dto.ApprovalDto$DocHeader">
+        SELECT purchase_id AS doc_id,
+               request_no AS doc_no,
+               department_id,
+               status
+        FROM purchase_requests
+        WHERE purchase_id = #{purchaseId}
+        FOR UPDATE
+    </select>
+
+    <select id="findOutboundHeader" resultType="com.stockon.approval.dto.ApprovalDto$DocHeader">
+        SELECT outbound_id AS doc_id,
+               request_no AS doc_no,
+               department_id,
+               status
+        FROM outbound_requests
+        WHERE outbound_id = #{outboundId}
+        FOR UPDATE
+    </select>
+
+    <update id="updatePurchaseStatus">
+        UPDATE purchase_requests
+        SET status = #{status},
+            approver_id = #{approverId}
+            <if test="setApprovedAt">
+                , approved_at = NOW()
+            </if>
+        WHERE purchase_id = #{purchaseId}
+    </update>
+
+    <update id="updateOutboundStatus">
+        UPDATE outbound_requests
+        SET status = #{status},
+            approver_id = #{approverId}
+            <if test="setApprovedAt">
+                , approved_at = NOW()
+            </if>
+        WHERE outbound_id = #{outboundId}
+    </update>
+
+    <insert id="insertApprovalHistory">
+        INSERT INTO approval_histories (
+            purchase_id, outbound_id, approver_id, approver_role, action, approval_mode, comment
+        ) VALUES (
+            #{purchaseId}, #{outboundId}, #{approverId}, #{approverRole}, #{action}, #{approvalMode}, #{comment}
+        )
+    </insert>
+
+    <select id="findOutboundItems" resultType="com.stockon.approval.dto.ApprovalDto$OutboundItemRow">
+        SELECT ori.or_item_id,
+               ori.item_id,
+               i.item_name,
+               i.unit,
+               ori.requested_qty
+        FROM outbound_request_items ori
+        JOIN items i ON ori.item_id = i.item_id
+        WHERE ori.outbound_id = #{outboundId}
+        ORDER BY ori.or_item_id ASC
+    </select>
+
+    <select id="findAvailableLotsForUpdate" resultType="com.stockon.approval.dto.ApprovalDto$LotRow">
+        SELECT lot_id, item_id, lot_number, quantity,
+               DATE_FORMAT(expiration_date, '%Y-%m-%d') AS expiration_date
+        FROM inventory_lots
+        WHERE item_id = #{itemId}
+          AND quantity > 0
+        ORDER BY COALESCE(expiration_date, '9999-12-31') ASC, lot_id ASC
+        FOR UPDATE
+    </select>
+
+    <update id="deductLotQuantity">
+        UPDATE inventory_lots
+        SET quantity = quantity - #{deductQty},
+            version = version + 1
+        WHERE lot_id = #{lotId}
+          AND quantity >= #{deductQty}
+    </update>
+
+    <insert id="insertOutboundMovement">
+        INSERT INTO inventory_movements (
+            item_id, lot_id, actor_id, movement_type, before_qty, change_qty, after_qty
+        ) VALUES (
+            #{itemId}, #{lotId}, #{actorId}, 'OUTBOUND', #{beforeQty}, #{changeQty}, #{afterQty}
+        )
+    </insert>
+
+</mapper>
