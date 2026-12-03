@@ -16,11 +16,29 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
   approvalHistory = [],
   isDraft = false,
 }) => {
-  const step1 = approvalHistory.find(
-    (h) => h.step === 1 && !h.stepName.includes('최종')
+  const decisionHistory = approvalHistory.filter(
+    (h) =>
+      h.action === 'APPROVED' ||
+      h.action === 'REJECTED' ||
+      h.action === 'DELEGATED_APPROVED'
   );
-  const step2 = approvalHistory.find(
-    (h) => h.step === 2 || h.stepName.includes('최종')
+
+  const step1 = decisionHistory.find(
+    (h) =>
+      h.step === 1 &&
+      !h.stepName.includes('최종') &&
+      h.approverRole !== 'EXECUTIVE' &&
+      h.approverRole !== 'SYSTEM_ADMIN' &&
+      !h.isDelegated
+  );
+
+  const step2 = decisionHistory.find(
+    (h) =>
+      h.step === 2 ||
+      h.stepName.includes('최종') ||
+      h.approverRole === 'EXECUTIVE' ||
+      h.approverRole === 'SYSTEM_ADMIN' ||
+      h.isDelegated
   );
   const rejectedEntry = approvalHistory.find((h) => h.action === 'REJECTED');
   const cancelledEntry = approvalHistory.find((h) => h.action === 'CANCELLED');
@@ -85,8 +103,8 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
     status === 'COMPLETED'
   ) {
     step1Stamp = '전결/생략';
-  } else if (cancelledEntry) {
-    step1Stamp = '취소';
+  } else if (cancelledEntry || status === 'CANCELLED') {
+    step1Stamp = '-';
   }
 
   // Determine step 2 display
@@ -109,7 +127,7 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
     step2Tone = step2.action === 'REJECTED' ? 'red' : 'navy';
   } else if (rejectedEntry && !step2) {
     step2Stamp = '-';
-  } else if (cancelledEntry) {
+  } else if (cancelledEntry || status === 'CANCELLED') {
     step2Stamp = '취소';
   } else if (status === 'PENDING_EXECUTIVE' || status === 'PENDING_MANAGER') {
     step2Stamp = '결재대기';

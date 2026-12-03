@@ -19,6 +19,15 @@ import {
   User,
 } from '../types/erp';
 
+function localDelegationDate(): string {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
 interface ApprovalViewProps {
   user: User;
   policy: RolePermissionPolicy;
@@ -77,8 +86,8 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
   const [delForm, setDelForm] = useState({
     delegatorId: '',
     delegateId: '',
-    startDate: '2026-11-25',
-    endDate: '2026-11-29',
+    startDate: localDelegationDate(),
+    endDate: localDelegationDate(),
     reason: '',
     active: true,
   });
@@ -126,6 +135,19 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
     return false;
   };
 
+  const canSeePendingDoc = (doc: UnifiedApprovalDoc): boolean => {
+    if (doc.status !== 'PENDING_MANAGER' &&
+        doc.status !== 'PENDING_EXECUTIVE') return false;
+
+    if (user.role === 'EXECUTIVE' ||
+        user.role === 'SYSTEM_ADMIN') return true;
+
+    if (hasExecDelegation &&
+        doc.status === 'PENDING_EXECUTIVE') return true;
+
+    return doc.team === user.department;
+  };
+
   const unifiedDocs = useMemo<UnifiedApprovalDoc[]>(() => {
     const pos: UnifiedApprovalDoc[] = purchaseOrders.map((po) => ({
       docType: 'PO',
@@ -171,7 +193,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
       }
 
       const isPending = doc.status === 'PENDING_MANAGER' || doc.status === 'PENDING_EXECUTIVE';
-      if (tab === 'pending' && !isPending) return false;
+      if (tab === 'pending' && !canSeePendingDoc(doc)) return false;
       if (tab === 'history' && isPending) return false;
 
       if (typeFilter !== 'ALL' && doc.docType !== typeFilter) return false;
@@ -183,13 +205,11 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
         doc.requesterName.toLowerCase().includes(q)
       );
     });
-  }, [unifiedDocs, tab, typeFilter, search, policy.teamScopedOnly, hasExecDelegation, user.department]);
+  }, [unifiedDocs, tab, typeFilter, search, policy.teamScopedOnly, hasExecDelegation, user.department, user.role]);
 
   const pagedDocs = filteredDocs.slice((page - 1) * pageSize, page * pageSize);
   const pendingCount = unifiedDocs.filter(
-    (d) =>
-      (d.status === 'PENDING_MANAGER' || d.status === 'PENDING_EXECUTIVE') &&
-      (!policy.teamScopedOnly || hasExecDelegation || d.team === user.department)
+    canSeePendingDoc
   ).length;
 
   const handleDecision = async (decision: 'APPROVE' | 'REJECT', comment: string) => {
@@ -214,15 +234,16 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
   };
 
   const openDelegationModal = () => {
-    const execUser = users.find((u) => u.role === 'EXECUTIVE') || user;
+    const execUser = user.role === 'EXECUTIVE'
+      ? user
+      : users.find((u) => u.role === 'EXECUTIVE') || user;
     const candidateDelegate =
-      users.find((u) => u.id !== execUser.id && u.role === 'DEPT_MANAGER') ||
-      users.find((u) => u.id !== execUser.id);
+      users.find((u) => u.id !== execUser.id && u.role === 'DEPT_MANAGER');
     setDelForm({
       delegatorId: execUser.id,
       delegateId: candidateDelegate?.id || '',
-      startDate: '2026-11-25',
-      endDate: '2026-11-29',
+      startDate: localDelegationDate(),
+      endDate: localDelegationDate(),
       reason: '',
       active: true,
     });
@@ -254,7 +275,7 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
   };
 
   const canManageDelegation =
-    user.role === 'EXECUTIVE' || user.role === 'DEPT_MANAGER' || user.role === 'SYSTEM_ADMIN';
+    user.role === 'EXECUTIVE' || user.role === 'SYSTEM_ADMIN';
 
   if (selectedDoc) {
     const isDelegated = hasExecDelegation && selectedDoc.status === 'PENDING_EXECUTIVE';
@@ -404,11 +425,23 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
                     <td className="px-3 py-2 text-slate-700">{del.reason}</td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       <StatusBadge
-                        label={del.active ? '대결 활성' : '비활성'}
-                        variant={del.active ? 'blue' : 'neutral'}
+                        label={
+                          !del.active ? '비활성' :
+                          del.endDate < localDelegationDate() ? '기간 만료' :
+                          del.startDate > localDelegationDate() ? '대결 예정' :
+                          '대결 활성'
+                        }
+                        variant={
+                          del.active &&
+                          del.startDate <= localDelegationDate() &&
+                          del.endDate >= localDelegationDate()
+                            ? 'blue' : 'neutral'
+                        }
                       />
                     </td>
-                    {canManageDelegation && (
+                    {(user.role === 'SYSTEM_ADMIN' ||
+                      (user.role === 'EXECUTIVE' &&
+                        String(del.delegatorId) === String(user.id))) ? (
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         <button
                           type="button"
@@ -418,7 +451,11 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
                           {del.active ? '대결 중지' : '대결 활성화'}
                         </button>
                       </td>
-                    )}
+                    ) : canManageDelegation ? (
+                      <td className="px-3 py-2 text-right text-slate-400">
+                        관리 권한 없음
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -563,7 +600,11 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
               className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white"
             >
               {users
-                .filter((u) => u.role === 'EXECUTIVE' || u.role === 'DEPT_MANAGER')
+                .filter((u) =>
+                  u.role === 'EXECUTIVE' &&
+                  (user.role === 'SYSTEM_ADMIN' ||
+                   String(u.id) === String(user.id))
+                )
                 .map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.department} · {getRoleLabel(u.role)})
@@ -578,7 +619,10 @@ export const ApprovalView: React.FC<ApprovalViewProps> = ({
               onChange={(e) => setDelForm({ ...delForm, delegateId: e.target.value })}
               className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white"
             >
-              {users.map((u) => (
+              {users.filter((u) =>
+                u.role === 'DEPT_MANAGER' &&
+                String(u.id) !== String(delForm.delegatorId)
+              ).map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name} ({u.department} · {getRoleLabel(u.role)})
                 </option>

@@ -33,7 +33,9 @@ public interface PurchaseRequestMapper {
 
     List<PurchaseRequestDto.Response> findAll(
             @Param("departmentId") Long departmentId,
-            @Param("status") String status);
+            @Param("requesterId") Long requesterId,
+            @Param("status") String status,
+            @Param("hasExecDelegation") boolean hasExecDelegation);
 
     PurchaseRequestDto.Response findById(@Param("purchaseId") Long purchaseId);
     List<PurchaseRequestDto.LineResponse> findLinesByPurchaseId(@Param("purchaseId") Long purchaseId);

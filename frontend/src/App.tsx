@@ -41,7 +41,7 @@ export default function App() {
   const syncContext = useCallback(async (currentUser: User | null) => {
     if (!currentUser) return;
     const currentPolicy = erpService.getUserPolicy(currentUser.role);
-    const dels: EmergencyDelegation[] = [];
+    const dels = await erpService.getActiveDelegationsForUser(currentUser.id);
     setActiveDelegations(dels);
 
     const dash = await erpService.getDashboardData(currentUser);

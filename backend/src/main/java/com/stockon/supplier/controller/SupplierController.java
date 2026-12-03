@@ -1,6 +1,8 @@
 package com.stockon.supplier.controller;
 
 import com.stockon.common.response.ApiResponse;
+import com.stockon.common.security.CustomUserDetails;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.stockon.supplier.dto.SupplierDto;
 import com.stockon.supplier.service.SupplierService;
 import jakarta.validation.Valid;
@@ -31,22 +33,26 @@ public class SupplierController {
 
     @PostMapping
     public ResponseEntity<ApiResponse<SupplierDto.Response>> createSupplier(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody SupplierDto.SaveRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("신규 거래처가 등록되었습니다.", supplierService.createSupplier(req)));
+                .body(ApiResponse.success("신규 거래처가 등록되었습니다.", supplierService.createSupplier(userDetails != null ? userDetails.getUserId() : null, req)));
     }
 
     @PutMapping("/{supplierId}")
     public ResponseEntity<ApiResponse<SupplierDto.Response>> updateSupplier(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long supplierId,
             @Valid @RequestBody SupplierDto.SaveRequest req) {
         return ResponseEntity.ok(
-                ApiResponse.success("거래처 정보가 수정되었습니다.", supplierService.updateSupplier(supplierId, req)));
+                ApiResponse.success("거래처 정보가 수정되었습니다.", supplierService.updateSupplier(userDetails != null ? userDetails.getUserId() : null, supplierId, req)));
     }
 
     @DeleteMapping("/{supplierId}")
-    public ResponseEntity<ApiResponse<Void>> deactivateSupplier(@PathVariable Long supplierId) {
-        supplierService.deactivateSupplier(supplierId);
+    public ResponseEntity<ApiResponse<Void>> deactivateSupplier(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long supplierId) {
+        supplierService.deactivateSupplier(userDetails != null ? userDetails.getUserId() : null, supplierId);
         return ResponseEntity.ok(ApiResponse.success("거래처가 비활성화되었습니다.", null));
     }
 }

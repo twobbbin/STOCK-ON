@@ -79,7 +79,10 @@
           AND ed.is_active = 1
           AND CURDATE() BETWEEN ed.start_date AND ed.end_date
           AND u1.role IN ('ROLE_DIRECTOR', 'EXECUTIVE')
-        ORDER BY ed.delegation_id DESC
+         AND u1.is_active = 1
+ AND u2.is_active = 1
+ AND u2.role = 'ROLE_MANAGER'
+ORDER BY ed.delegation_id DESC
     </select>
 
     <insert id="insertDelegation" useGeneratedKeys="true" keyProperty="holder.id">
@@ -101,7 +104,10 @@
         SELECT purchase_id AS doc_id,
                request_no AS doc_no,
                department_id,
-               status
+               requester_id,
+               CASE WHEN status = 'PENDING'
+                    THEN 'PENDING_MANAGER'
+                    ELSE status END AS status
         FROM purchase_requests
         WHERE purchase_id = #{purchaseId}
         FOR UPDATE
@@ -111,6 +117,7 @@
         SELECT outbound_id AS doc_id,
                request_no AS doc_no,
                department_id,
+               requester_id,
                status
         FROM outbound_requests
         WHERE outbound_id = #{outboundId}
@@ -136,6 +143,22 @@
             </if>
         WHERE outbound_id = #{outboundId}
     </update>
+
+    <select id="findActorApprovalHistory"
+            resultType="java.lang.Long">
+        SELECT history_id
+        FROM approval_histories
+        WHERE approver_id = #{approverId}
+        <choose>
+            <when test="purchaseId != null">
+                AND purchase_id = #{purchaseId}
+            </when>
+            <otherwise>
+                AND outbound_id = #{outboundId}
+            </otherwise>
+        </choose>
+        FOR UPDATE
+    </select>
 
     <insert id="insertApprovalHistory">
         INSERT INTO approval_histories (

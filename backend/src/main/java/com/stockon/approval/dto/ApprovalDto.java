@@ -64,6 +64,7 @@ public class ApprovalDto {
     @Setter
     public static class DocHeader {
         private Long docId;
+        private Long requesterId;
         private String docNo;
         private Long departmentId;
         private String status;

@@ -102,6 +102,8 @@ public class PurchaseRequestDto {
         private String requesterId;
         private String requesterName;
         private String requestDate;
+        private String requestedAt;
+        private String cancelledAt;
         private String expectedDate;
         private BigDecimal totalAmount;
         private String status;

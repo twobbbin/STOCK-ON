@@ -30,21 +30,25 @@ public class ApprovalController {
     }
 
     @GetMapping("/delegations")
-    public ResponseEntity<ApiResponse<List<ApprovalDto.DelegationResponse>>> getDelegations() {
-        return ResponseEntity.ok(ApiResponse.success(approvalService.getDelegations()));
+    public ResponseEntity<ApiResponse<List<ApprovalDto.DelegationResponse>>> getDelegations(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+        Long userId = userDetails != null ? userDetails.getUserId() : null;
+        return ResponseEntity.ok(ApiResponse.success(approvalService.getDelegations(userId)));
     }
 
     @PostMapping("/delegations")
     public ResponseEntity<ApiResponse<ApprovalDto.DelegationResponse>> createDelegation(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody ApprovalDto.DelegationCreateRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("비상대결 설정이 저장되었습니다.", approvalService.createDelegation(req)));
+                .body(ApiResponse.success("비상대결 설정이 저장되었습니다.", approvalService.createDelegation(userDetails != null ? userDetails.getUserId() : null, req)));
     }
 
     @PatchMapping("/delegations/{delegationId}/toggle")
     public ResponseEntity<ApiResponse<ApprovalDto.DelegationResponse>> toggleDelegation(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
             @PathVariable Long delegationId) {
-        ApprovalDto.DelegationResponse updated = approvalService.toggleDelegation(delegationId);
+        ApprovalDto.DelegationResponse updated = approvalService.toggleDelegation(userDetails != null ? userDetails.getUserId() : null, delegationId);
         String msg = Boolean.TRUE.equals(updated.getActive())
                 ? "비상대결이 활성화되었습니다."
                 : "비상대결이 비활성화되었습니다.";

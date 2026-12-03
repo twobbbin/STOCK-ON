@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
-import { REFERENCE_TODAY } from '../../data/mockDatabase';
 import { erpService, getApprovalStatusLabel } from '../../services/erpService';
 import {
   BusinessTeam,
@@ -51,7 +50,14 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
     const teamSup = suppliers.find((s) => s.category === defaultTeam) || suppliers[0];
     return teamSup?.id || '';
   });
-  const [formExpectedDate, setFormExpectedDate] = useState('2026-11-30');
+  const today = new Date();
+  const localToday = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, '0'),
+    String(today.getDate()).padStart(2, '0'),
+  ].join('-');
+
+  const [formExpectedDate, setFormExpectedDate] = useState(localToday);
   const [formNote, setFormNote] = useState('');
   const [formLines, setFormLines] = useState<Array<{ itemId: string; orderedQty: number }>>(() => {
     const teamItem = items.find((i) => i.team === defaultTeam) || items[0];
@@ -198,7 +204,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
               <div className="md:col-span-5 flex justify-end">
                 <ApprovalBox
                   requesterName={isCreate ? user.name : order?.requesterName || ''}
-                  requestDate={isCreate ? REFERENCE_TODAY : order?.requestDate || ''}
+                  requestDate={isCreate ? localToday : order?.requestDate || ''}
                   status={order?.status}
                   approvalHistory={order?.approvalHistory}
                   isDraft={isCreate}
@@ -220,7 +226,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                     작성일
                   </th>
                   <td className="border border-slate-400 px-3 py-2 font-mono tabular-nums text-slate-900">
-                    {isCreate ? REFERENCE_TODAY : order?.requestDate}
+                    {isCreate ? localToday : order?.requestDate}
                   </td>
                 </tr>
 
@@ -544,7 +550,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                       <tr key={i}>
                         <td className="border border-slate-400 px-2.5 py-1.5 font-medium text-slate-800">
                           {h.stepName}
-                          {h.isDelegated && (
+                          {h.isDelegated && h.delegatorName && (
                             <span className="ml-1 text-[#1B365D] font-semibold">
                               [{h.delegatorName} 대결]
                             </span>
