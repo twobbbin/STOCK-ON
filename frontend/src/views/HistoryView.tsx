@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Search } from 'lucide-react';
 import { Pagination } from '../components/common/Pagination';
 import { HistoryTypeBadge } from '../components/common/StatusBadge';
-import { erpService } from '../services/erpService';
+import { inboundService } from '../services/inboundService';
 import {
   BusinessTeam,
   HistoryType,
@@ -20,7 +20,7 @@ interface HistoryViewProps {
 const TEAMS: BusinessTeam[] = ['생활용품사업팀', '화장품사업팀', '건강식품사업팀'];
 
 export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify }) => {
-  const [records, setRecords] = useState<InventoryHistoryRecord[]>([]);
+  const [records, setRecords] = useState<Omit<InventoryHistoryRecord,'actorRole'>[]>([]);
   const [typeFilter, setTypeFilter] = useState<'ALL' | HistoryType>('ALL');
   const [teamFilter, setTeamFilter] = useState<'ALL' | BusinessTeam>('ALL');
   const [search, setSearch] = useState('');
@@ -28,7 +28,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
   const pageSize = 12;
 
   useEffect(() => {
-    erpService.getHistoryRecords().then((res) => setRecords(res.data));
+    inboundService.movements().then(rows => setRecords(rows.map(r => ({id:String(r.movementId),type:r.movementType,refDocNo:r.refDocNo??'—',team:TEAMS[r.departmentId-1],sku:r.itemCode,itemName:r.itemName,lotNo:r.lotNumber,changeQty:r.changeQty,beforeQty:r.beforeQty,afterQty:r.afterQty,reason:r.reason??'—',actorName:r.actorName??'—',createdAt:r.occurredAt})))).catch(e=>onNotify('error',e.message));
   }, []);
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `STOCKON_재고변동이력_20261125.csv`;
+    a.download = `STOCKON_재고변동이력_${new Date().toISOString().slice(0,10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     onNotify('success', '입출고 및 재고 변경 이력 CSV가 다운로드되었습니다.');
