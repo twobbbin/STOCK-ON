@@ -62,13 +62,13 @@
                CAST(pr.supplier_id AS CHAR) AS supplier_id,
                s.supplier_name,
                CAST(pr.requester_id AS CHAR) AS requester_id,
-               u.name AS requester_name,
+               u.name AS requester_name, u.role AS requester_role, CASE WHEN (BINARY LEFT(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), pr.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), pr.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), pr.request_reason) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
                DATE_FORMAT(pr.requested_at, '%Y-%m-%d') AS request_date,
                LEFT(DATE_FORMAT(pr.requested_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS requested_at,
                LEFT(DATE_FORMAT(pr.cancelled_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS cancelled_at,
                pr.total_amount,
                pr.status,
-               pr.request_reason AS note
+               CASE WHEN (BINARY LEFT(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), pr.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(pr.request_reason, LOCATE(CHAR(10), pr.request_reason) + 1) ELSE pr.request_reason END AS note
         FROM purchase_requests pr
         JOIN departments d ON pr.department_id = d.department_id
         JOIN suppliers s ON pr.supplier_id = s.supplier_id
@@ -98,13 +98,13 @@
                CAST(pr.supplier_id AS CHAR) AS supplier_id,
                s.supplier_name,
                CAST(pr.requester_id AS CHAR) AS requester_id,
-               u.name AS requester_name,
+               u.name AS requester_name, u.role AS requester_role, CASE WHEN (BINARY LEFT(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), pr.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), pr.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), pr.request_reason) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
                DATE_FORMAT(pr.requested_at, '%Y-%m-%d') AS request_date,
                LEFT(DATE_FORMAT(pr.requested_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS requested_at,
                LEFT(DATE_FORMAT(pr.cancelled_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS cancelled_at,
                pr.total_amount,
                pr.status,
-               pr.request_reason AS note
+               CASE WHEN (BINARY LEFT(pr.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), pr.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(pr.request_reason, LOCATE(CHAR(10), pr.request_reason) + 1) ELSE pr.request_reason END AS note
         FROM purchase_requests pr
         JOIN departments d ON pr.department_id = d.department_id
         JOIN suppliers s ON pr.supplier_id = s.supplier_id

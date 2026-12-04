@@ -252,7 +252,7 @@ public class ApprovalService {
 
         boolean requesterIsManager = "ROLE_MANAGER".equals(requester.getRole());
 
-        boolean emergencyProxy = false;
+        boolean emergencyProxy = "EMERGENCY_PROXY".equals(doc.getApprovalRequestMode());
 
         // 7. 결재 권한 검증
         if (isManager) {
@@ -261,7 +261,7 @@ public class ApprovalService {
                     && actor.getDepartmentId()
                             .equals(doc.getDepartmentId());
 
-            if (!sameDepartment || !requesterIsStaff) {
+            if (!sameDepartment || !requesterIsStaff || emergencyProxy) {
                 throw new BusinessException(
                         ErrorCode.ACCESS_DENIED,
                         "소속 부서 일반사원의 문서만 결재할 수 있습니다.");
@@ -269,10 +269,7 @@ public class ApprovalService {
 
         } else if (isDirector) {
 
-            if (requesterIsStaff) {
-                emergencyProxy = true;
-
-            } else if (!requesterIsManager) {
+            if (!(requesterIsStaff && emergencyProxy) && !(requesterIsManager && !emergencyProxy)) {
                 throw new BusinessException(
                         ErrorCode.ACCESS_DENIED,
                         "결재할 수 없는 기안자의 문서입니다.");

@@ -105,7 +105,7 @@ ORDER BY ed.delegation_id DESC
     SELECT purchase_id AS doc_id,
             request_no AS doc_no,
             department_id,
-            requester_id,
+            requester_id, CASE WHEN (BINARY LEFT(request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), request_reason) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
             status
         FROM purchase_requests
         WHERE purchase_id = #{purchaseId}
@@ -116,7 +116,7 @@ ORDER BY ed.delegation_id DESC
         SELECT outbound_id AS doc_id,
                request_no AS doc_no,
                department_id,
-               requester_id,
+               requester_id, CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), usage_purpose) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
                status
         FROM outbound_requests
         WHERE outbound_id = #{outboundId}

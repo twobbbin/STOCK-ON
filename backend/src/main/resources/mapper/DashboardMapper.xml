@@ -20,13 +20,17 @@ SELECT l.lot_id AS id,l.lot_number AS lotNo,i.item_name AS itemName,d.dept_name 
   </select>
   <select id="pending" resultType="com.stockon.dashboard.dto.PendingApprovalDoc">
 SELECT * FROM (
- SELECT 'PO' AS docType,p.purchase_id AS id,p.request_no AS docNo,d.dept_name AS team,p.request_reason AS title,u.name AS requesterName,p.requested_at AS requestDate,p.status
+ SELECT 'PO' AS docType,p.purchase_id AS id,p.request_no AS docNo,d.dept_name AS team,CASE WHEN (BINARY LEFT(p.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), p.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(p.request_reason, LOCATE(CHAR(10), p.request_reason) + 1) ELSE p.request_reason END AS title,u.name AS requesterName,p.requested_at AS requestDate,p.status
  FROM purchase_requests p JOIN departments d ON d.department_id=p.department_id JOIN users u ON u.user_id=p.requester_id WHERE p.status='PENDING'
  <if test="departmentId != null">AND p.department_id=#{departmentId}</if>
+ <if test="role == 'ROLE_MANAGER'">AND u.role='ROLE_STAFF' AND CASE WHEN (BINARY LEFT(p.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), p.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END='NORMAL' AND p.requester_id != #{actorId}</if>
+ <if test="role == 'ROLE_DIRECTOR'">AND ((u.role='ROLE_STAFF' AND CASE WHEN (BINARY LEFT(p.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), p.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END='EMERGENCY_PROXY') OR (u.role='ROLE_MANAGER' AND CASE WHEN (BINARY LEFT(p.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), p.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END='NORMAL')) AND p.requester_id != #{actorId}</if>
  UNION ALL
- SELECT 'OUTBOUND' AS docType,o.outbound_id AS id,o.request_no AS docNo,d.dept_name AS team,o.usage_purpose AS title,u.name AS requesterName,o.requested_at AS requestDate,o.status
+ SELECT 'OUTBOUND' AS docType,o.outbound_id AS id,o.request_no AS docNo,d.dept_name AS team,CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(o.usage_purpose, LOCATE(CHAR(10), o.usage_purpose) + 1) ELSE o.usage_purpose END AS title,u.name AS requesterName,o.requested_at AS requestDate,o.status
  FROM outbound_requests o JOIN departments d ON d.department_id=o.department_id JOIN users u ON u.user_id=o.requester_id WHERE o.status='PENDING'
  <if test="departmentId != null">AND o.department_id=#{departmentId}</if>
+ <if test="role == 'ROLE_MANAGER'">AND u.role='ROLE_STAFF' AND CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END='NORMAL' AND o.requester_id != #{actorId}</if>
+ <if test="role == 'ROLE_DIRECTOR'">AND ((u.role='ROLE_STAFF' AND CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END='EMERGENCY_PROXY') OR (u.role='ROLE_MANAGER' AND CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END='NORMAL')) AND o.requester_id != #{actorId}</if>
  ) docs ORDER BY requestDate DESC,docType,id DESC
   </select>
   <select id="monthly" resultType="com.stockon.dashboard.dto.MonthlyStat">

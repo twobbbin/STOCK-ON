@@ -20,7 +20,7 @@ public class DashboardService {
   YearMonth first = YearMonth.from(today).minusMonths(5);
   Long dept = actor.getDepartmentId();
   boolean global = actor.getRole() == Role.ROLE_DIRECTOR || actor.getRole() == Role.ROLE_SYS_ADMIN;
-  var pending = global || dept != null ? mapper.pending(global ? null : dept) : List.<PendingApprovalDoc>of();
+  var pending = global || dept != null ? mapper.pending(global ? null : dept, actor.getRole().name(), actor.getUserId()) : List.<PendingApprovalDoc>of();
   var overview = mapper.overview();
   var byMonth = mapper.monthly(first.atDay(1), today.plusDays(1)).stream().collect(Collectors.toMap(MonthlyStat::month, Function.identity()));
   List<MonthlyStat> months = new ArrayList<>();

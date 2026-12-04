@@ -187,6 +187,7 @@ async function createOutboundRequest(
   const payload: OutboundCreateRequest = {
 
     usagePurpose: request.usagePurpose.trim(),
+    approvalRequestMode: request.approvalRequestMode, emergencyReason: request.emergencyReason,
 
     items: request.items.map((item) => ({
       itemId: item.itemId,

@@ -29,6 +29,7 @@ public class OutboundService {
 
     private final OutboundMapper outboundMapper;
     private final OutboundStockService outboundStockService;
+    private final com.stockon.purchase.mapper.PurchaseRequestMapper purchaseRequestMapper;
 
 
     // 1. 복수 품목 출고 요청 등록
@@ -65,6 +66,8 @@ public class OutboundService {
         }
 
 
+        var requester = purchaseRequestMapper.findUserContext(requesterId);
+        var routing = com.stockon.common.approval.ApprovalRouting.validate(requester == null ? null : requester.getRole(), request.getApprovalRequestMode(), request.getEmergencyReason());
         // 동일 품목 중복 등록 방지
         Set<Long> itemIds = new HashSet<>();
 
@@ -102,9 +105,11 @@ public class OutboundService {
         outbound.setRequesterId(requesterId);
         outbound.setRequestNo(generateRequestNo());
         outbound.setUsagePurpose(
-                request.getUsagePurpose().trim()
+                routing.encode(request.getUsagePurpose().trim())
         );
         outbound.setStatus(OutboundStatus.PENDING);
+        outbound.setApprovalRequestMode(routing.mode());
+        outbound.setEmergencyReason(routing.reason());
 
 
         // 출고 요청 문서 저장

@@ -69,6 +69,8 @@ public class ApprovalDto {
     public static class DocHeader {
         private Long docId;
         private Long requesterId;
+        private String approvalRequestMode;
+        private String emergencyReason;
         private String docNo;
         private Long departmentId;
         private String status;

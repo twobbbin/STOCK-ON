@@ -13,6 +13,8 @@ public class OutboundRequest {
 
     private String requestNo;
     private String usagePurpose;
+    private String approvalRequestMode;
+        private String emergencyReason;
 
     private OutboundStatus status;
 

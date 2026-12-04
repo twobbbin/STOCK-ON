@@ -19,6 +19,9 @@
         <result property="requesterName" column="requester_name"/>
         <result property="approverId" column="approver_id"/>
         <result property="approverName" column="approver_name"/>
+        <result property="approvalRequestMode" column="approval_request_mode"/>
+        <result property="emergencyReason" column="emergency_reason"/>
+        <result property="requesterRole" column="requester_role"/>
         <result property="usagePurpose" column="usage_purpose"/>
         <result property="status" column="status"/>
         <result property="requestedAt" column="requested_at"/>
@@ -63,10 +66,10 @@
         o.department_id,
         d.dept_name AS department_name,
         o.requester_id,
-        requester.name AS requester_name,
+        requester.name AS requester_name, requester.role AS requester_role, CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), o.usage_purpose) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
         o.approver_id,
         approver.name AS approver_name,
-        o.usage_purpose,
+        CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(o.usage_purpose, LOCATE(CHAR(10), o.usage_purpose) + 1) ELSE o.usage_purpose END AS usage_purpose,
         o.status,
         o.requested_at,
         o.approved_at,
@@ -188,7 +191,7 @@
             requester_id,
             approver_id,
             request_no,
-            usage_purpose,
+            CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(usage_purpose, LOCATE(CHAR(10), usage_purpose) + 1) ELSE usage_purpose END AS usage_purpose, CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), usage_purpose) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
             status,
             requested_at,
             approved_at,
@@ -213,7 +216,7 @@
             requester_id,
             approver_id,
             request_no,
-            usage_purpose,
+            CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(usage_purpose, LOCATE(CHAR(10), usage_purpose) + 1) ELSE usage_purpose END AS usage_purpose, CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), usage_purpose) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
             status,
             requested_at,
             approved_at,

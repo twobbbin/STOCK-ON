@@ -497,6 +497,7 @@ export const RemoteOutboundView:
       <RemoteOutboundRequestDocument
         mode="create"
         requesterName={user.name}
+        canEmergency={user.role==='ROLE_STAFF'}
         departmentName={user.departmentName}
         items={items}
         onBack={() => setActiveDoc(null)}

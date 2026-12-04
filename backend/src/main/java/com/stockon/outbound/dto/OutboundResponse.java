@@ -16,11 +16,14 @@ public class OutboundResponse {
 
     private Long requesterId;
     private String requesterName;
+    private String requesterRole;
 
     private Long approverId;
     private String approverName;
 
     private String usagePurpose;
+    private String approvalRequestMode;
+        private String emergencyReason;
     private OutboundStatus status;
 
     private LocalDateTime requestedAt;

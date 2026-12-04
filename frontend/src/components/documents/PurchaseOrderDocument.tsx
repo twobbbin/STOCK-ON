@@ -58,6 +58,8 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
     String(today.getDate()).padStart(2, '0'),
   ].join('-');
 
+  const [approvalRequestMode,setApprovalRequestMode]=useState<'NORMAL'|'EMERGENCY_PROXY'>('NORMAL');
+  const [emergencyReason,setEmergencyReason]=useState('');
   const [formNote, setFormNote] = useState('');
   const [formLines, setFormLines] = useState<Array<{ itemId: string; orderedQty: number }>>(() => {
     const teamItem = items.find((i) => i.team === defaultTeam);
@@ -93,6 +95,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
     e.preventDefault();
     if(submitting) return;
     if(!formSupplierId || !formLines.length || new Set(formLines.map(l=>l.itemId)).size!==formLines.length || formLines.some(l=>!items.some(i=>i.id===l.itemId&&i.team===formTeam)||!Number.isInteger(l.orderedQty)||l.orderedQty<=0||l.orderedQty>2147483647)){onNotify('error','거래처, 소속 부서 품목 및 수량을 확인하세요.');return;}
+    if(approvalRequestMode==='EMERGENCY_PROXY' && !emergencyReason.trim()){ onNotify('error','부재 사유를 입력하세요.');return;}
     setSubmitting(true);
     try {
       const res = await abdService.createPurchaseOrder(
@@ -100,6 +103,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
           team: formTeam,
           supplierId: formSupplierId,
           note: formNote,
+          approvalRequestMode, emergencyReason: approvalRequestMode==='EMERGENCY_PROXY'?emergencyReason.trim():null,
           lines: formLines,
         },
         user
@@ -115,6 +119,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
 
   const handleCancelOrder = async () => {
     if (!order) return;
+    if(approvalRequestMode==='EMERGENCY_PROXY' && !emergencyReason.trim()){ onNotify('error','부재 사유를 입력하세요.');return;}
     setSubmitting(true);
     try {
       const res = await abdService.cancelPurchaseOrder(order.id, user);
@@ -494,6 +499,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                     사유 및 비고
                   </th>
                   <td className="border border-slate-400 px-3 py-2 text-slate-800">
+                    {isCreate && (user.role==='GENERAL_STAFF') && <div className="space-y-2 mb-2"><label>결재 요청 방식 <select value={approvalRequestMode} onChange={e=>setApprovalRequestMode(e.target.value as 'NORMAL'|'EMERGENCY_PROXY')}><option value="NORMAL">정상 결재</option><option value="EMERGENCY_PROXY">비상대결</option></select></label>{approvalRequestMode==='EMERGENCY_PROXY' && <textarea className="w-full border p-2" maxLength={500} value={emergencyReason} onChange={e=>setEmergencyReason(e.target.value)} placeholder="부서 관리자 부재 사유"/>}</div>}
                     {isCreate ? (
                       <textarea
                         rows={3}
@@ -504,7 +510,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                       />
                     ) : (
                       <div className="min-h-[48px] whitespace-pre-wrap leading-relaxed">
-                        {order?.note || '-'}
+                        {order?.note || '-'}{order?.approvalRequestMode==='EMERGENCY_PROXY' && <p>비상대결 요청: {order.emergencyReason}</p>}
                       </div>
                     )}
                   </td>

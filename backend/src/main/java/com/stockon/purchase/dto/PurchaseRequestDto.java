@@ -16,6 +16,8 @@ public class PurchaseRequestDto {
     @Setter
     public static class CreateRequest {
         private String team;
+        private String approvalRequestMode;
+        private String emergencyReason;
 
         @NotNull(message = "거래처 ID는 필수입니다.")
         private Long supplierId;
@@ -96,10 +98,13 @@ public class PurchaseRequestDto {
         private String id;
         private String poNo;
         private String team;
+        private String approvalRequestMode;
+        private String emergencyReason;
         private String supplierId;
         private String supplierName;
         private String requesterId;
         private String requesterName;
+        private String requesterRole;
         private String requestDate;
         private String requestedAt;
         private String cancelledAt;

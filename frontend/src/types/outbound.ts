@@ -23,6 +23,9 @@ export interface OutboundItemRequest {
 // 3. 복수 품목 출고 요청 등록 데이터
 // 백엔드 OutboundCreateRequest.java 대응
 export interface OutboundCreateRequest {
+  approvalRequestMode?: 'NORMAL' | 'EMERGENCY_PROXY';
+  emergencyReason?: string | null;
+  requesterRole?: string;
   usagePurpose: string;
   items: OutboundItemRequest[];
 }
@@ -31,6 +34,9 @@ export interface OutboundCreateRequest {
 // 4. 출고 요청 목록 응답 데이터
 // 백엔드 OutboundResponse.java 대응
 export interface OutboundResponse {
+  approvalRequestMode?: 'NORMAL' | 'EMERGENCY_PROXY';
+  emergencyReason?: string | null;
+  requesterRole?: string;
   outboundId: number;
 
   departmentId: number;

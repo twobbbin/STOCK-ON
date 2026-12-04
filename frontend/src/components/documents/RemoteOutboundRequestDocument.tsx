@@ -53,6 +53,7 @@ interface CreateProps extends CommonProps {
   requesterName: string;
   departmentName: string;
   items: RemoteOutboundItemOption[];
+  canEmergency?: boolean;
 }
 
 interface ViewProps extends CommonProps {
@@ -187,6 +188,8 @@ export const RemoteOutboundRequestDocument:
       ? props.departmentName
       : props.request.departmentName;
 
+  const [approvalRequestMode,setApprovalRequestMode]=useState<'NORMAL'|'EMERGENCY_PROXY'>('NORMAL');
+  const [emergencyReason,setEmergencyReason]=useState('');
   const [usagePurpose, setUsagePurpose] =
     useState('');
 
@@ -375,8 +378,10 @@ export const RemoteOutboundRequestDocument:
       return;
     }
 
+    if(approvalRequestMode==='EMERGENCY_PROXY' && !emergencyReason.trim()){ props.onNotify('error','부재 사유를 입력하세요.');return;}
     const payload: OutboundCreateRequest = {
       usagePurpose: usagePurpose.trim(),
+          approvalRequestMode, emergencyReason: approvalRequestMode==='EMERGENCY_PROXY'?emergencyReason.trim():null,
 
       items: lines.map((line) => ({
         itemId: line.itemId,
@@ -658,6 +663,7 @@ export const RemoteOutboundRequestDocument:
                   colSpan={3}
                   className={cellClass}
                 >
+                  {isCreate && (props.mode==='create' && props.canEmergency) && <div className="space-y-2 mb-2"><label>결재 요청 방식 <select value={approvalRequestMode} onChange={e=>setApprovalRequestMode(e.target.value as 'NORMAL'|'EMERGENCY_PROXY')}><option value="NORMAL">정상 결재</option><option value="EMERGENCY_PROXY">비상대결</option></select></label>{approvalRequestMode==='EMERGENCY_PROXY' && <textarea className="w-full border p-2" maxLength={500} value={emergencyReason} onChange={e=>setEmergencyReason(e.target.value)} placeholder="부서 관리자 부재 사유"/>}</div>}
                   {isCreate ? (
                     <input
                       type="text"
@@ -672,7 +678,7 @@ export const RemoteOutboundRequestDocument:
                       className={inputClass}
                     />
                   ) : (
-                    request?.usagePurpose
+                    <>{request?.usagePurpose}{request?.approvalRequestMode==='EMERGENCY_PROXY' && <p>비상대결 요청: {request.emergencyReason}</p>}</>
                   )}
                 </td>
               </tr>

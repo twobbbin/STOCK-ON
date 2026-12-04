@@ -118,6 +118,7 @@ public class PurchaseRequestService {
     public PurchaseRequestDto.Response createPurchaseOrder(Long userId, PurchaseRequestDto.CreateRequest req) {
         PurchaseRequestDto.UserContext user = resolveUser(userId);
         requireRequester(user);
+        var routing = com.stockon.common.approval.ApprovalRouting.validate(user.getRole(), req.getApprovalRequestMode(), req.getEmergencyReason());
         Long targetDeptId = user.getDepartmentId();
         if (req.getTeam() != null && !req.getTeam().isBlank()) {
             Long reqDeptId = purchaseRequestMapper.findDepartmentIdByName(req.getTeam().trim());
@@ -171,7 +172,7 @@ public class PurchaseRequestService {
         PurchaseRequestDto.Response holder = new PurchaseRequestDto.Response();
         purchaseRequestMapper.insertHeader(
                 holder, poNo, targetDeptId, req.getSupplierId(), user.getUserId(),
-                initialStatus, totalAmount, reason);
+                initialStatus, totalAmount, routing.encode(reason));
 
         Long newPurchaseId = Long.valueOf(holder.getId());
         List<PurchaseRequestDto.LineRequest> lines = req.getLines();
