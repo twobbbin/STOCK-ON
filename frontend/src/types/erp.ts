@@ -114,6 +114,7 @@ export interface Item {
 }
 
 export interface InventoryLot {
+  version?: number;
   id: string;
   lotNo: string;
   itemId: string;

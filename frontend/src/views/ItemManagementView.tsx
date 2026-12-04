@@ -1,3 +1,4 @@
+import { inventoryService } from '../services/inventoryService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Edit2, Plus, QrCode, Search } from 'lucide-react';
 import { BarcodeQrModal } from '../components/common/BarcodeQrModal';
@@ -25,7 +26,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<'items' | 'suppliers'>('items');
   const [items, setItems] = useState<Item[]>([]);
-  const [mockSuppliers, setMockSuppliers] = useState<Supplier[]>([]);
+  
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [search, setSearch] = useState('');
   const [teamFilter, setTeamFilter] = useState<'ALL' | BusinessTeam>('ALL');
@@ -67,14 +68,13 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
   });
 
   const loadAll = async () => {
-    const [iRes, sRes, mockRes] = await Promise.all([
-      erpService.getItems(),
+    const [iRes, sRes] = await Promise.all([
+      inventoryService.getItems(),
       abdService.getSuppliers(),
-      erpService.getSuppliers(),
     ]);
     setItems(iRes.data);
     setSuppliers(sRes.data);
-    setMockSuppliers(mockRes.data);
+
   };
 
   useEffect(() => {
@@ -88,9 +88,6 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
-      if (policy.teamScopedOnly && user.department !== '전사운영팀' && item.team !== user.department) {
-        return false;
-      }
       if (teamFilter !== 'ALL' && item.team !== teamFilter) return false;
       if (!q) return true;
       return (
@@ -122,7 +119,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
     setEditingItem(null);
     const defaultTeam =
       user.department === '전사운영팀' ? '생활용품사업팀' : (user.department as BusinessTeam);
-    const defaultSup = mockSuppliers.find(s=>s.category===defaultTeam) || mockSuppliers[0];
+
     setItemForm({
       sku: `SKU-${Math.floor(4000 + Math.random() * 5000)}`,
       name: '',
@@ -133,7 +130,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
       unitPrice: 10000,
       safetyStock: 50,
       manageExpiry: true,
-      supplierId: defaultSup?.id || '',
+      supplierId: '',
       barcode: `8809${Math.floor(100000000 + Math.random() * 899999999)}`,
       status: 'ACTIVE',
     });
@@ -162,14 +159,13 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const sup = mockSuppliers.find((s) => s.id === itemForm.supplierId);
-      const res = await erpService.saveItem(
+
+      const res = await inventoryService.saveItem(
         {
           id: editingItem?.id,
           ...itemForm,
-          supplierName: sup?.name || '',
-        },
-        user
+          supplierName: '',
+        }
       );
       onNotify('success', res.message || '저장되었습니다.');
       setItemModalOpen(false);
@@ -284,7 +280,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={
                 activeTab === 'items'
-                  ? 'SKU, 품목명, 바코드, 주거래처 검색'
+                  ? 'SKU, 품목명 검색'
                   : '거래처코드, 상호명, 담당자, 연락처 검색'
               }
               className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white focus:outline-none focus:border-[#1B365D]"
@@ -313,9 +309,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                   <tr>
                     <th className="text-left font-semibold px-3 py-2">SKU</th>
                     <th className="text-left font-semibold px-3 py-2">품목명</th>
-                    <th className="text-left font-semibold px-3 py-2">규격 / 바코드</th>
                     <th className="text-left font-semibold px-3 py-2">사업팀 · 분류</th>
-                    <th className="text-left font-semibold px-3 py-2">주 거래처</th>
                     <th className="text-right font-semibold px-3 py-2">단가</th>
                     <th className="text-right font-semibold px-3 py-2">안전재고</th>
                     <th className="text-left font-semibold px-3 py-2">유효기간</th>
@@ -326,7 +320,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                 <tbody className="divide-y divide-[#E5E9F0]">
                   {pagedItems.length === 0 ? (
                     <tr>
-                      <td colSpan={10} className="px-3 py-8 text-center text-slate-500">
+                      <td colSpan={8} className="px-3 py-8 text-center text-slate-500">
                         조건에 해당하는 품목이 없습니다.
                       </td>
                     </tr>
@@ -339,14 +333,8 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                         <td className="px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
                           {item.name}
                         </td>
-                        <td className="px-3 py-2 text-[11px] text-slate-500 whitespace-nowrap">
-                          {item.spec} · <span className="font-mono">{item.barcode}</span>
-                        </td>
                         <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
                           {item.team} · {item.category}
-                        </td>
-                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
-                          {item.supplierName}
                         </td>
                         <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
                           {item.unitPrice.toLocaleString()}원
@@ -373,7 +361,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                             >
                               <QrCode className="w-3.5 h-3.5" />
                             </button>
-                            {policy.canManageItems && (
+                            {policy.canManageItems && item.team === user.department && (
                               <button
                                 type="button"
                                 onClick={() => openEditItemModal(item)}
@@ -523,6 +511,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
           <div>
             <label className="block font-medium text-slate-700 mb-1">담당 사업팀</label>
             <select
+              disabled
               value={itemForm.team}
               onChange={(e) => setItemForm({ ...itemForm, team: e.target.value as BusinessTeam })}
               className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white"
@@ -542,17 +531,6 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
               value={itemForm.category}
               onChange={(e) => setItemForm({ ...itemForm, category: e.target.value })}
               placeholder="예: 스킨케어, 주방세정, 장건강"
-              className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px]"
-            />
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">규격</label>
-            <input
-              type="text"
-              required
-              value={itemForm.spec}
-              onChange={(e) => setItemForm({ ...itemForm, spec: e.target.value })}
-              placeholder="예: 500ml × 10입/BOX"
               className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px]"
             />
           </div>
@@ -588,31 +566,6 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
               required
               value={itemForm.safetyStock}
               onChange={(e) => setItemForm({ ...itemForm, safetyStock: Number(e.target.value) })}
-              className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] font-mono"
-            />
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">주 거래처</label>
-            <select
-              required
-              value={itemForm.supplierId}
-              onChange={(e) => setItemForm({ ...itemForm, supplierId: e.target.value })}
-              className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white"
-            >
-              {mockSuppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">바코드 번호 (EAN-13)</label>
-            <input
-              type="text"
-              required
-              value={itemForm.barcode}
-              onChange={(e) => setItemForm({ ...itemForm, barcode: e.target.value })}
               className="w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] font-mono"
             />
           </div>
@@ -725,7 +678,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
           codeValue={qrItem.barcode}
           sku={qrItem.sku}
           itemName={qrItem.name}
-          extraMeta={`${qrItem.team} · ${qrItem.spec}`}
+          extraMeta={qrItem.team}
         />
       )}
     </div>

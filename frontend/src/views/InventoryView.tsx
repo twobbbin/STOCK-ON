@@ -1,3 +1,4 @@
+import { inventoryService } from '../services/inventoryService';
 import React, { useEffect, useMemo, useState } from 'react';
 import { QrCode, Search } from 'lucide-react';
 import {
@@ -51,7 +52,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     extraMeta?: string;
   } | null>(null);
 
-  const [scanInput, setScanInput] = useState('LOT-HF3001-2512A');
+  const [scanInput, setScanInput] = useState('');
 
   const [adjustLot, setAdjustLot] = useState<InventoryLot | null>(null);
   const [actualQty, setActualQty] = useState<number>(0);
@@ -59,15 +60,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
 
   const loadData = async () => {
     const [itemRes, lotRes] = await Promise.all([
-      erpService.getItems(),
-      erpService.getInventoryLots(),
+      inventoryService.getItems(),
+      inventoryService.getLots(),
     ]);
     setItems(itemRes.data);
     setLots(lotRes.data);
   };
 
   useEffect(() => {
-    loadData();
+    loadData().catch(e=>onNotify('error',e.message));
   }, []);
 
   useEffect(() => {
@@ -78,9 +79,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     const q = search.trim().toLowerCase();
     return items
       .filter((item) => {
-        if (policy.teamScopedOnly && user.department !== '전사운영팀' && item.team !== user.department) {
-          return false;
-        }
         if (teamFilter !== 'ALL' && item.team !== teamFilter) return false;
         return true;
       })
@@ -114,9 +112,6 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const filteredLots = useMemo(() => {
     const q = search.trim().toLowerCase();
     return lots.filter((l) => {
-      if (policy.teamScopedOnly && user.department !== '전사운영팀' && l.team !== user.department) {
-        return false;
-      }
       if (teamFilter !== 'ALL' && l.team !== teamFilter) return false;
       if (alertOnly && l.status !== 'EXPIRING_SOON' && l.status !== 'EXPIRED') return false;
       if (!q) return true;
@@ -160,14 +155,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     e.preventDefault();
     if (!adjustLot) return;
     try {
-      const res = await erpService.adjustLotStock(
-        {
-          lotId: adjustLot.id,
-          actualQty,
-          reason: adjustReason,
-        },
-        user
-      );
+      const res = await inventoryService.adjust(adjustLot, actualQty, adjustReason);
       onNotify('success', res.message || '재고 실사 보정이 반영되었습니다.');
       setAdjustLot(null);
       await loadData();
@@ -298,6 +286,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                     </td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-600">
                       {s.item.safetyStock} {s.item.unit}
+                      {policy.canAdjustInventory && s.item.team===user.department && <button type="button" className="ml-2 underline" onClick={async()=>{const value=window.prompt('새 안전재고 수량',String(s.item.safetyStock));if(value===null)return;const n=Number(value);if(!value.trim()||!Number.isSafeInteger(n)||n<0||n>2147483647){onNotify('error','0 이상의 정수를 입력하세요.');return;}try{const r=await inventoryService.safetyStock(s.item.id,n);onNotify('success',r.message);await loadData();onDataChanged();}catch(e){onNotify('error',e instanceof Error?e.message:'변경 실패');}}}>변경</button>}
                     </td>
                     <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-800">
                       {s.totalValue.toLocaleString()}원
@@ -398,7 +387,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </thead>
               <tbody className="divide-y divide-[#E5E9F0]">
                 {pagedLots.map((lot) => {
-                  const days = computeDaysUntil(lot.expiryDate);
+                  const days = lot.expiryDate ? Math.round((Date.parse(lot.expiryDate+'T00:00:00')-new Date().setHours(0,0,0,0))/86400000) : null;
                   return (
                     <tr key={lot.id} className="hover:bg-[#F8FAFC]">
                       <td className="px-3 py-2 font-mono font-semibold text-[#1B365D] whitespace-nowrap">
@@ -424,7 +413,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                             {days !== null && (
                               <span
                                 className={
-                                  days <= 30 ? 'text-[#92400E] font-semibold' : 'text-slate-400'
+                                  lot.status === 'EXPIRING_SOON' ? 'text-[#92400E] font-semibold' : 'text-slate-400'
                                 }
                               >
                                 ({days >= 0 ? `D-${days}` : '만료'})
@@ -440,7 +429,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                       </td>
                       <td className="px-3 py-2 text-right whitespace-nowrap">
                         {tab === 'stocktake' ? (
-                          policy.canAdjustInventory ? (
+                          policy.canAdjustInventory && lot.team === user.department ? (
                             <button
                               type="button"
                               onClick={() => openAdjustModal(lot)}
@@ -502,15 +491,15 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                 type="text"
                 value={scanInput}
                 onChange={(e) => setScanInput(e.target.value)}
-                placeholder="LOT-HF3001-2512A 또는 HG-1001"
+                placeholder="LOT 번호 또는 품목 코드"
                 className="w-full px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] font-mono focus:outline-none focus:border-[#1B365D]"
               />
             </div>
 
             <div>
-              <div className="text-[11px] font-medium text-slate-500 mb-1.5">테스트 코드 선택</div>
+              <div className="text-[11px] font-medium text-slate-500 mb-1.5">등록된 코드 선택</div>
               <div className="flex flex-wrap gap-1.5">
-                {['LOT-HF3001-2512A', 'LOT-HG1001-2609A', 'CS-2001', '8809100110038'].map((code) => (
+                {[...new Set([...lots.slice(0,2).map(l=>l.lotNo),...items.slice(0,2).map(i=>i.sku)])].map((code) => (
                   <button
                     key={code}
                     type="button"
