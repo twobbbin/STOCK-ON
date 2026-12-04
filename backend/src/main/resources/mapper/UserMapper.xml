@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stockon.user.mapper.UserMapper">
+
+    <sql id="userColumns">
+        user_id,
+        department_id,
+        login_id,
+        password_hash,
+        name,
+        employee_no,
+        role,
+        is_active,
+        created_at,
+        updated_at
+    </sql>
+
+    <!-- 사용자 ID 조회 -->
+    <select id="findById"
+            resultType="com.stockon.user.domain.User">
+        SELECT
+            <include refid="userColumns"/>
+        FROM users
+        WHERE user_id = #{userId}
+    </select>
+
+    <!-- 로그인 아이디 조회 -->
+    <select id="findByLoginId"
+            resultType="com.stockon.user.domain.User">
+        SELECT
+            <include refid="userColumns"/>
+        FROM users
+        WHERE login_id = #{loginId}
+    </select>
+
+    <!-- 로그인 아이디 중복 확인 -->
+    <select id="existsByLoginId" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM users
+            WHERE login_id = #{loginId}
+        )
+    </select>
+
+    <!-- 사원번호 중복 확인 -->
+    <select id="existsByEmployeeNo" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM users
+            WHERE employee_no = #{employeeNo}
+        )
+    </select>
+
+    <!-- 사용자 등록 -->
+    <insert id="insert"
+            parameterType="com.stockon.user.domain.User"
+            useGeneratedKeys="true"
+            keyProperty="userId"
+            keyColumn="user_id">
+
+        INSERT INTO users (
+            department_id,
+            login_id,
+            password_hash,
+            name,
+            employee_no,
+            role,
+            is_active
+        )
+        VALUES (
+            #{departmentId, jdbcType=BIGINT},
+            #{loginId},
+            #{passwordHash},
+            #{name},
+            #{employeeNo},
+            #{role},
+            #{isActive}
+        )
+
+    </insert>
+
+    <!-- 전체 사원 조회 -->
+    <select id="findAll"
+            resultType="com.stockon.user.domain.User">
+        SELECT
+            user_id,
+            department_id,
+            login_id,
+            name,
+            employee_no,
+            role,
+            is_active,
+            created_at,
+            updated_at
+        FROM users
+        ORDER BY user_id DESC
+    </select>
+
+    <!-- 사원번호 중복 확인 (본인 제외) -->
+    <select id="existsByEmployeeNoExcludingUser"
+            resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM users
+            WHERE employee_no = #{employeeNo}
+              AND user_id != #{userId}
+        )
+    </select>
+
+    <!-- 활성 총괄 책임자 존재 여부 -->
+    <select id="existsActiveDirector"
+            resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1
+            FROM users
+            WHERE role = 'ROLE_DIRECTOR'
+              AND is_active = 1
+
+            <if test="excludeUserId != null">
+                AND user_id != #{excludeUserId}
+            </if>
+        )
+    </select>
+
+    <!-- 사원 정보 수정 -->
+    <update id="update"
+            parameterType="com.stockon.user.domain.User">
+        UPDATE users
+        SET department_id = #{departmentId, jdbcType=BIGINT},
+            name = #{name},
+            employee_no = #{employeeNo},
+            role = #{role}
+        WHERE user_id = #{userId}
+    </update>
+
+    <!-- 계정 상태 변경 -->
+    <update id="updateStatus">
+        UPDATE users
+        SET is_active = #{isActive}
+        WHERE user_id = #{userId}
+    </update>
+
+    <!-- 비밀번호 초기화 -->
+    <update id="updatePassword">
+        UPDATE users
+        SET password_hash = #{passwordHash}
+        WHERE user_id = #{userId}
+    </update>
+
+</mapper>

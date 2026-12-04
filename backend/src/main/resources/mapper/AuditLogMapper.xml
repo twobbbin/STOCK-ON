@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stockon.audit.mapper.AuditLogMapper">
+
+    <sql id="auditLogColumns">
+        a.log_id,
+        a.actor_id,
+        u.name AS actor_name,
+        a.action_type,
+        a.target_entity,
+        a.target_id,
+        a.detail,
+        a.before_data,
+        a.after_data,
+        a.created_at
+    </sql>
+
+    <sql id="searchConditions">
+        <where>
+
+            <if test="actorId != null">
+                AND a.actor_id = #{actorId}
+            </if>
+
+            <if test="actionType != null and actionType != ''">
+                AND a.action_type = #{actionType}
+            </if>
+
+            <if test="targetEntity != null and targetEntity != ''">
+                AND a.target_entity = #{targetEntity}
+            </if>
+
+        </where>
+    </sql>
+
+    <!-- 감사 로그 저장 -->
+    <insert id="insert"
+            useGeneratedKeys="true"
+            keyProperty="logId"
+            keyColumn="log_id">
+
+        INSERT INTO audit_logs (
+            actor_id,
+            action_type,
+            target_entity,
+            target_id,
+            detail,
+            before_data,
+            after_data
+        )
+        VALUES (
+            #{actorId, jdbcType=BIGINT},
+            #{actionType},
+            #{targetEntity},
+            #{targetId, jdbcType=BIGINT},
+            #{detail, jdbcType=VARCHAR},
+            #{beforeData, jdbcType=VARCHAR},
+            #{afterData, jdbcType=VARCHAR}
+        )
+
+    </insert>
+
+    <!-- 감사 로그 상세 조회 -->
+    <select id="findById"
+            resultType="com.stockon.audit.domain.AuditLog">
+
+        SELECT
+            <include refid="auditLogColumns"/>
+        FROM audit_logs a
+        LEFT JOIN users u
+            ON a.actor_id = u.user_id
+        WHERE a.log_id = #{logId}
+
+    </select>
+
+    <!-- 감사 로그 목록 조회 -->
+    <select id="findAll"
+            resultType="com.stockon.audit.domain.AuditLog">
+
+        SELECT
+            <include refid="auditLogColumns"/>
+        FROM audit_logs a
+        LEFT JOIN users u
+            ON a.actor_id = u.user_id
+
+        <include refid="searchConditions"/>
+
+        ORDER BY a.created_at DESC, a.log_id DESC
+
+        LIMIT #{limit}
+        OFFSET #{offset}
+
+    </select>
+
+    <!-- 검색 결과 전체 개수 -->
+    <select id="countAll" resultType="long">
+
+        SELECT COUNT(*)
+        FROM audit_logs a
+
+        <include refid="searchConditions"/>
+
+    </select>
+
+</mapper>

@@ -1,0 +1,365 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.stockon.outbound.mapper.OutboundMapper">
+
+    <!-- 출고 상세 조회 매핑 -->
+    <resultMap id="outboundDetailMap"
+               type="com.stockon.outbound.dto.OutboundDetailResponse">
+
+        <id property="outboundId" column="outbound_id"/>
+
+        <result property="requestNo" column="request_no"/>
+        <result property="departmentId" column="department_id"/>
+        <result property="departmentName" column="department_name"/>
+        <result property="requesterId" column="requester_id"/>
+        <result property="requesterName" column="requester_name"/>
+        <result property="approverId" column="approver_id"/>
+        <result property="approverName" column="approver_name"/>
+        <result property="usagePurpose" column="usage_purpose"/>
+        <result property="status" column="status"/>
+        <result property="requestedAt" column="requested_at"/>
+        <result property="approvedAt" column="approved_at"/>
+        <result property="cancelledAt" column="cancelled_at"/>
+        <result property="itemCount" column="item_count"/>
+
+        <collection property="items"
+                    ofType="com.stockon.outbound.dto.OutboundDetailResponse$ItemDetail"
+                    notNullColumn="or_item_id">
+
+            <id property="orItemId" column="or_item_id"/>
+
+            <result property="itemId" column="item_id"/>
+            <result property="sku" column="sku"/>
+            <result property="itemName" column="item_name"/>
+            <result property="unit" column="unit"/>
+            <result property="requestedQty" column="requested_qty"/>
+
+            <collection property="lots"
+                        ofType="com.stockon.outbound.dto.OutboundDetailResponse$LotDetail"
+                        notNullColumn="detail_id">
+
+                <id property="detailId" column="detail_id"/>
+
+                <result property="lotId" column="lot_id"/>
+                <result property="lotNo" column="lot_no"/>
+                <result property="deductedQty" column="deducted_qty"/>
+
+            </collection>
+
+        </collection>
+
+    </resultMap>
+
+
+    <!-- 공통 출고 조회 컬럼 -->
+    <sql id="outboundColumns">
+
+        o.outbound_id,
+        o.request_no,
+        o.department_id,
+        d.dept_name AS department_name,
+        o.requester_id,
+        requester.name AS requester_name,
+        o.approver_id,
+        approver.name AS approver_name,
+        o.usage_purpose,
+        o.status,
+        o.requested_at,
+        o.approved_at,
+        o.cancelled_at,
+
+        (
+            SELECT COUNT(*)
+            FROM outbound_request_items oi
+            WHERE oi.outbound_id = o.outbound_id
+        ) AS item_count
+
+    </sql>
+
+
+    <!-- 공통 출고 조회 JOIN -->
+    <sql id="outboundJoins">
+
+        FROM outbound_requests o
+
+        INNER JOIN departments d
+            ON o.department_id = d.department_id
+
+        INNER JOIN users requester
+            ON o.requester_id = requester.user_id
+
+        LEFT JOIN users approver
+            ON o.approver_id = approver.user_id
+
+    </sql>
+
+
+    <!-- 1. 출고 요청서 등록 -->
+    <insert id="insertOutboundRequest"
+            parameterType="com.stockon.outbound.domain.OutboundRequest"
+            useGeneratedKeys="true"
+            keyProperty="outboundId"
+            keyColumn="outbound_id">
+
+        INSERT INTO outbound_requests (
+            department_id,
+            requester_id,
+            request_no,
+            usage_purpose,
+            status
+        )
+        VALUES (
+            #{departmentId},
+            #{requesterId},
+            #{requestNo},
+            #{usagePurpose},
+            'PENDING'
+        )
+
+    </insert>
+
+
+    <!-- 2. 출고 요청 품목 등록 -->
+    <insert id="insertOutboundRequestItem"
+            parameterType="com.stockon.outbound.domain.OutboundRequestItem"
+            useGeneratedKeys="true"
+            keyProperty="orItemId"
+            keyColumn="or_item_id">
+
+        INSERT INTO outbound_request_items (
+            outbound_id,
+            item_id,
+            requested_qty
+        )
+        VALUES (
+            #{outboundId},
+            #{itemId},
+            #{requestedQty}
+        )
+
+    </insert>
+
+
+    <!-- 3. 전체 출고 요청 목록 조회 -->
+    <select id="findAll"
+            resultType="com.stockon.outbound.dto.OutboundResponse">
+
+        SELECT
+            <include refid="outboundColumns"/>
+
+        <include refid="outboundJoins"/>
+
+        ORDER BY
+            o.requested_at DESC,
+            o.outbound_id DESC
+
+    </select>
+
+
+    <!-- 4. 부서별 출고 요청 목록 조회 -->
+    <select id="findByDepartmentId"
+            resultType="com.stockon.outbound.dto.OutboundResponse">
+
+        SELECT
+            <include refid="outboundColumns"/>
+
+        <include refid="outboundJoins"/>
+
+        WHERE o.department_id = #{departmentId}
+
+        ORDER BY
+            o.requested_at DESC,
+            o.outbound_id DESC
+
+    </select>
+
+
+    <!-- 5. 출고 요청 기본 정보 조회 -->
+    <select id="findById"
+            resultType="com.stockon.outbound.domain.OutboundRequest">
+
+        SELECT
+            outbound_id,
+            department_id,
+            requester_id,
+            approver_id,
+            request_no,
+            usage_purpose,
+            status,
+            requested_at,
+            approved_at,
+            cancelled_at
+
+        FROM outbound_requests
+
+        WHERE outbound_id = #{outboundId}
+
+    </select>
+
+
+    <!-- 6. 출고 요청 행 잠금 조회 -->
+    <select id="findByIdForUpdate"
+            resultType="com.stockon.outbound.domain.OutboundRequest"
+            useCache="false"
+            flushCache="true">
+
+        SELECT
+            outbound_id,
+            department_id,
+            requester_id,
+            approver_id,
+            request_no,
+            usage_purpose,
+            status,
+            requested_at,
+            approved_at,
+            cancelled_at
+
+        FROM outbound_requests
+
+        WHERE outbound_id = #{outboundId}
+
+        FOR UPDATE
+
+    </select>
+
+
+    <!-- 7. 출고 요청 상세 조회 -->
+    <select id="findDetailById"
+            resultMap="outboundDetailMap">
+
+        SELECT
+            <include refid="outboundColumns"/>,
+
+            ori.or_item_id,
+            ori.item_id,
+            i.item_code AS sku,
+            i.item_name,
+            i.unit,
+            ori.requested_qty,
+
+            old.detail_id,
+            old.lot_id,
+            il.lot_number AS lot_no,
+            old.deducted_qty
+
+        <include refid="outboundJoins"/>
+
+        LEFT JOIN outbound_request_items ori
+            ON o.outbound_id = ori.outbound_id
+
+        LEFT JOIN items i
+            ON ori.item_id = i.item_id
+
+        LEFT JOIN outbound_lot_details old
+            ON ori.or_item_id = old.or_item_id
+
+        LEFT JOIN inventory_lots il
+            ON old.lot_id = il.lot_id
+
+        WHERE o.outbound_id = #{outboundId}
+
+        ORDER BY
+            ori.or_item_id ASC,
+            old.detail_id ASC
+
+    </select>
+
+
+    <!-- 8. 출고 요청 품목 목록 조회 -->
+    <select id="findItemsByOutboundId"
+            resultType="com.stockon.outbound.domain.OutboundRequestItem">
+
+        SELECT
+            or_item_id,
+            outbound_id,
+            item_id,
+            requested_qty
+
+        FROM outbound_request_items
+
+        WHERE outbound_id = #{outboundId}
+
+        ORDER BY
+            item_id ASC,
+            or_item_id ASC
+
+    </select>
+
+
+    <!-- 9. 실제 LOT 차감 내역 등록 -->
+    <insert id="insertOutboundLotDetail"
+            parameterType="com.stockon.outbound.domain.OutboundLotDetail"
+            useGeneratedKeys="true"
+            keyProperty="detailId"
+            keyColumn="detail_id">
+
+        INSERT INTO outbound_lot_details (
+            or_item_id,
+            item_id,
+            lot_id,
+            deducted_qty
+        )
+        VALUES (
+            #{orItemId},
+            #{itemId},
+            #{lotId},
+            #{deductedQty}
+        )
+
+    </insert>
+
+
+    <!-- 10. 출고 요청 승인 -->
+    <update id="approveOutbound">
+
+        UPDATE outbound_requests
+
+        SET
+            status = 'APPROVED',
+            approver_id = #{approverId},
+            approved_at = CURRENT_TIMESTAMP(3)
+
+        WHERE outbound_id = #{outboundId}
+          AND status = 'PENDING'
+          AND requester_id != #{approverId}
+
+    </update>
+
+
+    <!-- 11. 출고 요청 반려 -->
+    <update id="rejectOutbound">
+
+        UPDATE outbound_requests
+
+        SET
+            status = 'REJECTED',
+            approver_id = #{approverId}
+
+        WHERE outbound_id = #{outboundId}
+          AND status = 'PENDING'
+          AND requester_id != #{approverId}
+
+    </update>
+
+
+    <!-- 12. 출고 요청 취소 -->
+    <update id="cancelOutbound">
+
+        UPDATE outbound_requests
+
+        SET
+            status = 'CANCELLED',
+            cancelled_at = CURRENT_TIMESTAMP(3)
+
+        WHERE outbound_id = #{outboundId}
+          AND requester_id = #{requesterId}
+          AND status = 'PENDING'
+
+    </update>
+
+</mapper>
