@@ -257,6 +257,7 @@ public interface InventoryMapper {
             im.actor_id AS actorId,
             u.name AS actorName,
             im.occurred_at AS occurredAt,
+            i.unit AS unit, il.expiration_date AS expirationDate, ip.request_no AS purchaseNo,
             COALESCE(ir.inbound_no, obr.request_no, CONCAT('실사-', st.stocktake_id)) AS refDocNo,
             CASE im.movement_type WHEN 'INBOUND' THEN ir.note WHEN 'ADJUSTMENT' THEN st.reason ELSE NULL END AS reason
 
@@ -275,6 +276,7 @@ public interface InventoryMapper {
             ON im.actor_id = u.user_id
         LEFT JOIN inbound_receipt_items iri ON im.ir_item_id = iri.ir_item_id
         LEFT JOIN inbound_receipts ir ON iri.inbound_id = ir.inbound_id
+        LEFT JOIN purchase_requests ip ON ir.purchase_id = ip.purchase_id
         LEFT JOIN outbound_lot_details old ON im.detail_id = old.detail_id
         LEFT JOIN outbound_request_items ori ON old.or_item_id = ori.or_item_id
         LEFT JOIN outbound_requests obr ON ori.outbound_id = obr.outbound_id

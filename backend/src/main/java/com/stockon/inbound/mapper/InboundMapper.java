@@ -30,7 +30,8 @@ public interface InboundMapper {
             u.name AS requesterName,
             p.total_amount AS totalAmount,
             p.requested_at AS requestedAt,
-            p.approved_at AS approvedAt
+            p.approved_at AS approvedAt,
+            (SELECT GROUP_CONCAT(CONCAT(i.item_name, ' (', pi.requested_qty, i.unit, ')') ORDER BY pi.pr_item_id SEPARATOR ', ') FROM purchase_request_items pi JOIN items i ON pi.item_id = i.item_id WHERE pi.purchase_id = p.purchase_id) AS itemSummary
         FROM purchase_requests p
         JOIN departments d ON p.department_id = d.department_id
         JOIN suppliers s ON p.supplier_id = s.supplier_id
