@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Positive;
 
 public class ApprovalDto {
 
@@ -14,11 +16,13 @@ public class ApprovalDto {
         private String docType;
 
         @NotNull(message = "문서 ID는 필수입니다.")
+        @Positive(message = "문서 ID는 양수여야 합니다.")
         private Long docId;
 
         @NotBlank(message = "결재 결정(APPROVE 또는 REJECT)은 필수입니다.")
         private String decision;
 
+        @Size(max = 500, message = "결재 의견은 500자 이하여야 합니다.")
         private String comment;
     }
 
@@ -64,6 +68,7 @@ public class ApprovalDto {
     @Setter
     public static class DocHeader {
         private Long docId;
+        private Long requesterId;
         private String docNo;
         private Long departmentId;
         private String status;

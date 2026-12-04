@@ -20,7 +20,6 @@ public class PurchaseRequestDto {
         @NotNull(message = "거래처 ID는 필수입니다.")
         private Long supplierId;
 
-        private String expectedDate;
 
         @Size(max = 500)
         private String note;
@@ -102,7 +101,8 @@ public class PurchaseRequestDto {
         private String requesterId;
         private String requesterName;
         private String requestDate;
-        private String expectedDate;
+        private String requestedAt;
+        private String cancelledAt;
         private BigDecimal totalAmount;
         private String status;
         private String note;

@@ -32,6 +32,7 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
 
 export const ApprovalStatusBadge: React.FC<{ status: ApprovalStatus }> = ({ status }) => {
   const config: Record<ApprovalStatus, { label: string; variant: BadgeVariant }> = {
+    PENDING: { label: '결재대기', variant: 'amber' },
     PENDING_MANAGER: { label: '1차 결재대기', variant: 'amber' },
     PENDING_EXECUTIVE: { label: '최종 결재대기', variant: 'blue' },
     APPROVED: { label: '승인완료', variant: 'green' },

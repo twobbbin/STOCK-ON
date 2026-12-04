@@ -16,15 +16,14 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
   approvalHistory = [],
   isDraft = false,
 }) => {
-  const step1 = approvalHistory.find(
-    (h) => h.step === 1 && !h.stepName.includes('최종')
+  const decisionHistory = approvalHistory.filter(
+    (h) =>
+      h.action === 'APPROVED' ||
+      h.action === 'REJECTED' ||
+      h.action === 'DELEGATED_APPROVED'
   );
-  const step2 = approvalHistory.find(
-    (h) => h.step === 2 || h.stepName.includes('최종')
-  );
-  const rejectedEntry = approvalHistory.find((h) => h.action === 'REJECTED');
-  const cancelledEntry = approvalHistory.find((h) => h.action === 'CANCELLED');
 
+  const decision = decisionHistory[decisionHistory.length - 1];
   const renderStampCell = (
     roleTitle: string,
     personName: string,
@@ -63,58 +62,6 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
     );
   };
 
-  // Determine step 1 display
-  let step1Person = '';
-  let step1Date = '';
-  let step1Stamp = '';
-  let step1Tone: 'navy' | 'red' | 'muted' = 'muted';
-
-  if (isDraft) {
-    step1Stamp = '대기';
-  } else if (step1) {
-    step1Person = step1.approverName;
-    step1Date = step1.timestamp.slice(5, 10);
-    step1Stamp = step1.action === 'REJECTED' ? '반려' : '승인';
-    step1Tone = step1.action === 'REJECTED' ? 'red' : 'navy';
-  } else if (status === 'PENDING_MANAGER') {
-    step1Stamp = '결재대기';
-  } else if (
-    status === 'PENDING_EXECUTIVE' ||
-    status === 'APPROVED' ||
-    status === 'PARTIAL_INBOUND' ||
-    status === 'COMPLETED'
-  ) {
-    step1Stamp = '전결/생략';
-  } else if (cancelledEntry) {
-    step1Stamp = '취소';
-  }
-
-  // Determine step 2 display
-  let step2Person = '';
-  let step2Date = '';
-  let step2Stamp = '';
-  let step2Tone: 'navy' | 'red' | 'muted' = 'muted';
-
-  if (isDraft) {
-    step2Stamp = '대기';
-  } else if (step2) {
-    step2Person = step2.approverName;
-    step2Date = step2.timestamp.slice(5, 10);
-    step2Stamp =
-      step2.action === 'REJECTED'
-        ? '반려'
-        : step2.isDelegated
-        ? '대결승인'
-        : '최종승인';
-    step2Tone = step2.action === 'REJECTED' ? 'red' : 'navy';
-  } else if (rejectedEntry && !step2) {
-    step2Stamp = '-';
-  } else if (cancelledEntry) {
-    step2Stamp = '취소';
-  } else if (status === 'PENDING_EXECUTIVE' || status === 'PENDING_MANAGER') {
-    step2Stamp = '결재대기';
-  }
-
   return (
     <table className="border-collapse border border-slate-500 bg-white shrink-0">
       <tbody>
@@ -134,8 +81,7 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
             isDraft ? '작성중' : '상신',
             isDraft ? 'muted' : 'navy'
           )}
-          {renderStampCell('1차 결재', step1Person, step1Date, step1Stamp, step1Tone)}
-          {renderStampCell('최종 결재', step2Person, step2Date, step2Stamp, step2Tone)}
+          {renderStampCell('결재', decision?.approverName ?? '', decision?.timestamp.slice(5,10) ?? '', decision ? (decision.action === 'REJECTED' ? '반려' : decision.isDelegated ? '대결승인' : '승인') : status === 'CANCELLED' ? '취소' : '대기', decision ? (decision.action === 'REJECTED' ? 'red' : 'navy') : 'muted')}
         </tr>
       </tbody>
     </table>

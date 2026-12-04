@@ -98,6 +98,7 @@ export function getRoleLabel(role: RoleType): string {
 
 export function getApprovalStatusLabel(status: ApprovalStatus): string {
   const map: Record<ApprovalStatus, string> = {
+    PENDING: '결재대기',
     PENDING_MANAGER: '1차 결재대기',
     PENDING_EXECUTIVE: '최종 결재대기',
     APPROVED: '승인완료',
@@ -224,14 +225,22 @@ export const erpService = {
     return wrapResponse(db.delegations);
   },
 
-  getActiveDelegationsForUser(userId: string): EmergencyDelegation[] {
-    const db = loadLocalDatabase();
-    return db.delegations.filter(
+  async getActiveDelegationsForUser(userId: string): Promise<EmergencyDelegation[]> {
+    const now = new Date();
+    const today = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-');
+
+    const response = await erpService.getDelegations();
+
+    return response.data.filter(
       (d) =>
         d.active &&
-        d.delegateId === userId &&
-        d.startDate <= REFERENCE_TODAY &&
-        d.endDate >= REFERENCE_TODAY
+        String(d.delegateId) === String(userId) &&
+        d.startDate <= today &&
+        d.endDate >= today
     );
   },
 
@@ -300,12 +309,19 @@ export const erpService = {
     actor: User
   ): Promise<ApiResponse<Supplier>> {
     if (API_CONFIG.USE_REMOTE_API) {
-      const endpoint = payload.id
-        ? `${API_ENDPOINTS.SUPPLIERS}/${encodeURIComponent(payload.id)}`
+      const { id, ...requestBody } = payload;
+
+      if (id && !/^[1-9][0-9]*$/.test(String(id))) {
+        throw new Error('유효하지 않은 거래처 ID입니다.');
+      }
+
+      const endpoint = id
+        ? `${API_ENDPOINTS.SUPPLIERS}/${encodeURIComponent(id)}`
         : API_ENDPOINTS.SUPPLIERS;
+
       return remoteHttpRequest<Supplier>(endpoint, {
-        method: payload.id ? 'PUT' : 'POST',
-        body: JSON.stringify(payload),
+        method: id ? 'PUT' : 'POST',
+        body: JSON.stringify(requestBody),
       });
     }
     const db = loadLocalDatabase();
@@ -346,6 +362,16 @@ export const erpService = {
     actor: User
   ): Promise<ApiResponse<PurchaseOrder>> {
     if (API_CONFIG.USE_REMOTE_API) {
+      if (!/^[1-9][0-9]*$/.test(String(payload.supplierId))) {
+        throw new Error('실제 DB에 등록된 거래처를 선택하세요.');
+      }
+
+      if (payload.lines.some(
+        (line) => !/^[1-9][0-9]*$/.test(String(line.itemId))
+      )) {
+        throw new Error('실제 DB에 등록된 품목을 선택하세요.');
+      }
+
       return remoteHttpRequest<PurchaseOrder>(API_ENDPOINTS.PURCHASE_ORDERS, {
         method: 'POST',
         body: JSON.stringify({
@@ -433,6 +459,10 @@ export const erpService = {
 
   async cancelPurchaseOrder(poId: string, actor: User): Promise<ApiResponse<PurchaseOrder>> {
     if (API_CONFIG.USE_REMOTE_API) {
+      if (!/^[1-9][0-9]*$/.test(String(poId))) {
+        throw new Error('유효하지 않은 발주 문서 ID입니다.');
+      }
+
       return remoteHttpRequest<PurchaseOrder>(
         `${API_ENDPOINTS.PURCHASE_ORDERS}/${encodeURIComponent(poId)}/cancel`,
         { method: 'PATCH' }
@@ -569,6 +599,10 @@ export const erpService = {
     actor: User
   ): Promise<ApiResponse<PurchaseOrder | OutboundRequest>> {
     if (API_CONFIG.USE_REMOTE_API) {
+      if (!/^[1-9][0-9]*$/.test(String(payload.docId))) {
+        throw new Error('유효하지 않은 결재 문서 ID입니다.');
+      }
+
       return remoteHttpRequest<PurchaseOrder | OutboundRequest>(API_ENDPOINTS.APPROVALS, {
         method: 'POST',
         body: JSON.stringify({
@@ -799,6 +833,13 @@ export const erpService = {
     actor: User
   ): Promise<ApiResponse<EmergencyDelegation>> {
     if (API_CONFIG.USE_REMOTE_API) {
+      if (
+        !/^[1-9][0-9]*$/.test(String(payload.delegatorId)) ||
+        !/^[1-9][0-9]*$/.test(String(payload.delegateId))
+      ) {
+        throw new Error('실제 DB에 등록된 위임자와 대결자를 선택하세요.');
+      }
+
       return remoteHttpRequest<EmergencyDelegation>(API_ENDPOINTS.DELEGATIONS, {
         method: 'POST',
         body: JSON.stringify({
@@ -847,6 +888,10 @@ export const erpService = {
 
   async toggleDelegation(delegationId: string, actor: User): Promise<ApiResponse<EmergencyDelegation>> {
     if (API_CONFIG.USE_REMOTE_API) {
+      if (!/^[1-9][0-9]*$/.test(String(delegationId))) {
+        throw new Error('유효하지 않은 비상대결 설정 ID입니다.');
+      }
+
       return remoteHttpRequest<EmergencyDelegation>(
         `${API_ENDPOINTS.DELEGATIONS}/${encodeURIComponent(delegationId)}/toggle`,
         { method: 'PATCH' }

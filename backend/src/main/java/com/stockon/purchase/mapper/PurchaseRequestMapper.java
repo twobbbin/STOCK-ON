@@ -22,8 +22,7 @@ public interface PurchaseRequestMapper {
             @Param("requesterId") Long requesterId,
             @Param("status") String status,
             @Param("totalAmount") BigDecimal totalAmount,
-            @Param("requestReason") String requestReason,
-            @Param("expectedDate") String expectedDate);
+            @Param("requestReason") String requestReason);
 
     void insertItem(
             @Param("purchaseId") Long purchaseId,
@@ -33,6 +32,7 @@ public interface PurchaseRequestMapper {
 
     List<PurchaseRequestDto.Response> findAll(
             @Param("departmentId") Long departmentId,
+            @Param("requesterId") Long requesterId,
             @Param("status") String status);
 
     PurchaseRequestDto.Response findById(@Param("purchaseId") Long purchaseId);

@@ -7,13 +7,8 @@
         SELECT CAST(supplier_id AS CHAR) AS id,
                supplier_code AS code,
                supplier_name AS name,
-               business_no,
                contact_name,
                contact_phone,
-               email,
-               address,
-               lead_time_days,
-               category,
                CASE WHEN is_active = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
         FROM suppliers
         <where>
@@ -32,13 +27,8 @@
         SELECT CAST(supplier_id AS CHAR) AS id,
                supplier_code AS code,
                supplier_name AS name,
-               business_no,
                contact_name,
                contact_phone,
-               email,
-               address,
-               lead_time_days,
-               category,
                CASE WHEN is_active = 1 THEN 'ACTIVE' ELSE 'INACTIVE' END AS status
         FROM suppliers
         WHERE supplier_id = #{supplierId}
@@ -55,11 +45,9 @@
 
     <insert id="insert" useGeneratedKeys="true" keyProperty="id">
         INSERT INTO suppliers (
-            supplier_code, supplier_name, business_no, contact_name, contact_phone,
-            email, address, lead_time_days, category, is_active
+            supplier_code, supplier_name, contact_name, contact_phone, is_active
         ) VALUES (
-            #{code}, #{name}, #{businessNo}, #{contactName}, #{contactPhone},
-            #{email}, #{address}, #{leadTimeDays}, #{category},
+            #{code}, #{name}, #{contactName}, #{contactPhone},
             CASE WHEN #{status} = 'INACTIVE' THEN 0 ELSE 1 END
         )
     </insert>
@@ -68,13 +56,8 @@
         UPDATE suppliers
         SET supplier_code = #{entity.code},
             supplier_name = #{entity.name},
-            business_no = #{entity.businessNo},
             contact_name = #{entity.contactName},
             contact_phone = #{entity.contactPhone},
-            email = #{entity.email},
-            address = #{entity.address},
-            lead_time_days = #{entity.leadTimeDays},
-            category = #{entity.category},
             is_active = CASE WHEN #{entity.status} = 'INACTIVE' THEN 0 ELSE 1 END
         WHERE supplier_id = #{supplierId}
     </update>

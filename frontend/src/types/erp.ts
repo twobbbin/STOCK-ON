@@ -131,6 +131,7 @@ export interface InventoryLot {
 }
 
 export type ApprovalStatus =
+  | 'PENDING'
   | 'PENDING_MANAGER'
   | 'PENDING_EXECUTIVE'
   | 'APPROVED'
@@ -310,10 +311,3 @@ export interface DashboardPayload {
   monthlyStats: Array<{ month: string; inboundQty: number; outboundQty: number }>;
   teamDistribution: Array<{ team: string; qty: number; value: number }>;
 }
-
-export type AdminRole = 'ROLE_STAFF' | 'ROLE_MANAGER' | 'ROLE_DIRECTOR' | 'ROLE_SYS_ADMIN';
-export interface AdminUser { userId:number; departmentId:number|null; loginId:string; name:string; employeeNo:string; role:AdminRole; isActive:boolean; createdAt:string; updatedAt:string; }
-export interface AdminDepartment { departmentId:number; deptCode:string; deptName:string; isActive:boolean; createdAt:string; updatedAt:string; }
-export interface AdminUserInput { name:string; employeeNo:string; role:AdminRole; departmentId:number|null; }
-export interface AdminAudit { logId:number; actorId:number|null; actorName:string|null; actionType:string; targetEntity:string; targetId:number|null; detail:string|null; beforeData:string|null; afterData:string|null; createdAt:string; }
-export interface AdminAuditPage { content:AdminAudit[]; page:number; size:number; totalElements:number; totalPages:number; }

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -19,6 +20,7 @@ public class PurchaseRequestController {
 
     private final PurchaseRequestService purchaseRequestService;
 
+    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER')")
     @PostMapping
     public ResponseEntity<ApiResponse<PurchaseRequestDto.Response>> create(
             @AuthenticationPrincipal CustomUserDetails userDetails,
@@ -45,6 +47,7 @@ public class PurchaseRequestController {
         return ResponseEntity.ok(ApiResponse.success(purchaseRequestService.getPurchaseOrderDetail(userId, purchaseId)));
     }
 
+    @PreAuthorize("hasAnyRole('STAFF', 'MANAGER')")
     @PatchMapping("/{purchaseId}/cancel")
     public ResponseEntity<ApiResponse<PurchaseRequestDto.Response>> cancel(
             @AuthenticationPrincipal CustomUserDetails userDetails,

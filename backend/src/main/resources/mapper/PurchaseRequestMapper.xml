@@ -41,10 +41,9 @@
 
     <insert id="insertHeader" useGeneratedKeys="true" keyProperty="holder.id">
         INSERT INTO purchase_requests (
-            request_no, department_id, supplier_id, requester_id, status, total_amount, request_reason, expected_date
+            request_no, department_id, supplier_id, requester_id, status, total_amount, request_reason
         ) VALUES (
-            #{requestNo}, #{departmentId}, #{supplierId}, #{requesterId}, #{status}, #{totalAmount}, #{requestReason},
-            NULLIF(#{expectedDate}, '')
+            #{requestNo}, #{departmentId}, #{supplierId}, #{requesterId}, #{status}, #{totalAmount}, #{requestReason}
         )
     </insert>
 
@@ -65,20 +64,28 @@
                CAST(pr.requester_id AS CHAR) AS requester_id,
                u.name AS requester_name,
                DATE_FORMAT(pr.requested_at, '%Y-%m-%d') AS request_date,
-               COALESCE(DATE_FORMAT(pr.expected_date, '%Y-%m-%d'), DATE_FORMAT(DATE_ADD(pr.requested_at, INTERVAL s.lead_time_days DAY), '%Y-%m-%d')) AS expected_date,
+               LEFT(DATE_FORMAT(pr.requested_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS requested_at,
+               LEFT(DATE_FORMAT(pr.cancelled_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS cancelled_at,
                pr.total_amount,
-               CASE WHEN pr.status = 'PENDING' THEN 'PENDING_MANAGER' ELSE pr.status END AS status,
+               pr.status,
                pr.request_reason AS note
         FROM purchase_requests pr
         JOIN departments d ON pr.department_id = d.department_id
         JOIN suppliers s ON pr.supplier_id = s.supplier_id
         JOIN users u ON pr.requester_id = u.user_id
         <where>
+            <if test="requesterId != null">
+                AND pr.requester_id = #{requesterId}
+            </if>
             <if test="departmentId != null">
-                AND pr.department_id = #{departmentId}
+                AND (
+                    pr.department_id = #{departmentId}
+                )
             </if>
             <if test="status != null and status != '' and status != 'ALL'">
-                AND pr.status = #{status}
+                AND (
+                    pr.status = #{status}
+                )
             </if>
         </where>
         ORDER BY pr.purchase_id DESC
@@ -93,9 +100,10 @@
                CAST(pr.requester_id AS CHAR) AS requester_id,
                u.name AS requester_name,
                DATE_FORMAT(pr.requested_at, '%Y-%m-%d') AS request_date,
-               COALESCE(DATE_FORMAT(pr.expected_date, '%Y-%m-%d'), DATE_FORMAT(DATE_ADD(pr.requested_at, INTERVAL s.lead_time_days DAY), '%Y-%m-%d')) AS expected_date,
+               LEFT(DATE_FORMAT(pr.requested_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS requested_at,
+               LEFT(DATE_FORMAT(pr.cancelled_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS cancelled_at,
                pr.total_amount,
-               CASE WHEN pr.status = 'PENDING' THEN 'PENDING_MANAGER' ELSE pr.status END AS status,
+               pr.status,
                pr.request_reason AS note
         FROM purchase_requests pr
         JOIN departments d ON pr.department_id = d.department_id
@@ -127,9 +135,9 @@
         SELECT ROW_NUMBER() OVER (ORDER BY ah.history_id ASC) AS step,
                CASE
                    WHEN ah.action = 'REJECTED' THEN '결재 반려'
-                   WHEN ah.approval_mode = 'EMERGENCY_PROXY' THEN '총괄 최종 결재 [비상대결]'
-                   WHEN ah.approver_role IN ('ROLE_DIRECTOR', 'EXECUTIVE', 'SYSTEM_ADMIN') THEN '총괄 최종 결재'
-                   ELSE '부서 1차 결재'
+                   WHEN ah.approval_mode = 'EMERGENCY_PROXY' THEN '총괄 결재 [비상대결]'
+                   WHEN ah.approver_role IN ('ROLE_DIRECTOR', 'EXECUTIVE', 'ROLE_SYS_ADMIN', 'SYSTEM_ADMIN') THEN '총괄 결재'
+                   ELSE '부서 결재'
                END AS step_name,
                CAST(ah.approver_id AS CHAR) AS approver_id,
                u.name AS approver_name,
@@ -142,7 +150,7 @@
                END AS approver_role,
                CASE WHEN ah.approval_mode = 'EMERGENCY_PROXY' AND ah.action = 'APPROVED' THEN 'DELEGATED_APPROVED' ELSE ah.action END AS action,
                COALESCE(ah.comment, '') AS comment,
-               DATE_FORMAT(ah.acted_at, '%Y-%m-%d %H:%i') AS timestamp,
+               LEFT(DATE_FORMAT(ah.acted_at, '%Y-%m-%d %H:%i:%s.%f'), 23) AS timestamp,
                CASE WHEN ah.approval_mode = 'EMERGENCY_PROXY' THEN TRUE ELSE FALSE END AS is_delegated
         FROM approval_histories ah
         JOIN users u ON ah.approver_id = u.user_id
@@ -155,7 +163,7 @@
         SET status = 'CANCELLED',
             cancelled_at = NOW()
         WHERE purchase_id = #{purchaseId}
-          AND status IN ('PENDING', 'PENDING_MANAGER', 'PENDING_EXECUTIVE')
+          AND status = 'PENDING'
     </update>
 
 </mapper>

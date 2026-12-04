@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
-import { REFERENCE_TODAY } from '../../data/mockDatabase';
-import { erpService, getApprovalStatusLabel } from '../../services/erpService';
+import { getApprovalStatusLabel } from '../../services/erpService';
 import {
   BusinessTeam,
   Item,
@@ -10,6 +9,7 @@ import {
   Supplier,
   User,
 } from '../../types/erp';
+import { abdService } from '../../services/abdService';
 import { ApprovalBox } from './ApprovalBox';
 
 const TEAMS: BusinessTeam[] = ['생활용품사업팀', '화장품사업팀', '건강식품사업팀'];
@@ -48,30 +48,36 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
 
   const [formTeam, setFormTeam] = useState<BusinessTeam>(defaultTeam);
   const [formSupplierId, setFormSupplierId] = useState<string>(() => {
-    const teamSup = suppliers.find((s) => s.category === defaultTeam) || suppliers[0];
+    const teamSup = suppliers[0];
     return teamSup?.id || '';
   });
-  const [formExpectedDate, setFormExpectedDate] = useState('2026-11-30');
+  const today = new Date();
+  const localToday = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, '0'),
+    String(today.getDate()).padStart(2, '0'),
+  ].join('-');
+
   const [formNote, setFormNote] = useState('');
   const [formLines, setFormLines] = useState<Array<{ itemId: string; orderedQty: number }>>(() => {
-    const teamItem = items.find((i) => i.team === defaultTeam) || items[0];
-    return teamItem ? [{ itemId: teamItem.id, orderedQty: 50 }] : [];
+    const teamItem = items.find((i) => i.team === defaultTeam);
+    return teamItem ? [{ itemId: teamItem.id, orderedQty: 1 }] : [];
   });
   const [submitting, setSubmitting] = useState(false);
   const [decisionComment, setDecisionComment] = useState('');
 
   const handleTeamChange = (newTeam: BusinessTeam) => {
     setFormTeam(newTeam);
-    const teamSup = suppliers.find((s) => s.category === newTeam) || suppliers[0];
-    const teamItem = items.find((i) => i.team === newTeam) || items[0];
+    const teamSup = suppliers[0];
+    const teamItem = items.find((i) => i.team === newTeam);
     setFormSupplierId(teamSup?.id || '');
-    setFormLines(teamItem ? [{ itemId: teamItem.id, orderedQty: 50 }] : []);
+    setFormLines(teamItem ? [{ itemId: teamItem.id, orderedQty: 1 }] : []);
   };
 
   const addLine = () => {
-    const candidate = items.find((i) => i.team === formTeam) || items[0];
+    const candidate = items.find((i) => i.team === formTeam && !formLines.some(l=>l.itemId===i.id));
     if (!candidate) return;
-    setFormLines([...formLines, { itemId: candidate.id, orderedQty: 30 }]);
+    setFormLines([...formLines, { itemId: candidate.id, orderedQty: 1 }]);
   };
 
   const removeLine = (idx: number) => {
@@ -85,13 +91,14 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
 
   const handleSubmitCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if(submitting) return;
+    if(!formSupplierId || !formLines.length || new Set(formLines.map(l=>l.itemId)).size!==formLines.length || formLines.some(l=>!items.some(i=>i.id===l.itemId&&i.team===formTeam)||!Number.isInteger(l.orderedQty)||l.orderedQty<=0||l.orderedQty>2147483647)){onNotify('error','거래처, 소속 부서 품목 및 수량을 확인하세요.');return;}
     setSubmitting(true);
     try {
-      const res = await erpService.createPurchaseOrder(
+      const res = await abdService.createPurchaseOrder(
         {
           team: formTeam,
           supplierId: formSupplierId,
-          expectedDate: formExpectedDate,
           note: formNote,
           lines: formLines,
         },
@@ -110,7 +117,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
     if (!order) return;
     setSubmitting(true);
     try {
-      const res = await erpService.cancelPurchaseOrder(order.id, user);
+      const res = await abdService.cancelPurchaseOrder(order.id, user);
       onNotify('success', res.message || '발주가 취소되었습니다.');
       onSuccess();
     } catch (err) {
@@ -152,7 +159,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
 
           {!isCreate &&
             order &&
-            (order.status === 'PENDING_MANAGER' || order.status === 'PENDING_EXECUTIVE') &&
+            order.status === 'PENDING' &&
             order.requesterId === user.id && (
               <button
                 type="button"
@@ -198,7 +205,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
               <div className="md:col-span-5 flex justify-end">
                 <ApprovalBox
                   requesterName={isCreate ? user.name : order?.requesterName || ''}
-                  requestDate={isCreate ? REFERENCE_TODAY : order?.requestDate || ''}
+                  requestDate={isCreate ? localToday : order?.requestDate || ''}
                   status={order?.status}
                   approvalHistory={order?.approvalHistory}
                   isDraft={isCreate}
@@ -220,7 +227,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                     작성일
                   </th>
                   <td className="border border-slate-400 px-3 py-2 font-mono tabular-nums text-slate-900">
-                    {isCreate ? REFERENCE_TODAY : order?.requestDate}
+                    {isCreate ? localToday : order?.requestDate}
                   </td>
                 </tr>
 
@@ -268,7 +275,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                       >
                         {suppliers.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name} ({s.category})
+                            {s.name}
                           </option>
                         ))}
                       </select>
@@ -280,21 +287,8 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                     )}
                   </td>
                   <th className="bg-[#F4F6F9] border border-slate-400 px-3 py-2 text-left font-semibold text-slate-800">
-                    입고 희망일
-                  </th>
-                  <td className="border border-slate-400 px-3 py-1.5 font-mono tabular-nums text-slate-900">
-                    {isCreate ? (
-                      <input
-                        type="date"
-                        required
-                        value={formExpectedDate}
-                        onChange={(e) => setFormExpectedDate(e.target.value)}
-                        className="w-full px-2 py-1 border border-slate-300 bg-white text-xs font-mono focus:outline-none focus:border-[#1B365D]"
-                      />
-                    ) : (
-                      order?.expectedDate
-                    )}
-                  </td>
+                    기안일
+                  </th><td className="border border-slate-400 px-3 py-1.5">{isCreate ? localToday : order?.requestDate}</td>
                 </tr>
 
                 <tr>
@@ -391,7 +385,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                                 }}
                                 className="w-full px-1.5 py-1 border border-slate-300 bg-white text-xs focus:outline-none focus:border-[#1B365D]"
                               >
-                                {items.map((it) => (
+                                {items.filter(it=>it.team===formTeam && (it.id===line.itemId || !formLines.some(l=>l.itemId===it.id))).map((it) => (
                                   <option key={it.id} value={it.id}>
                                     [{it.sku}] {it.name}
                                   </option>
@@ -544,7 +538,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                       <tr key={i}>
                         <td className="border border-slate-400 px-2.5 py-1.5 font-medium text-slate-800">
                           {h.stepName}
-                          {h.isDelegated && (
+                          {h.isDelegated && h.delegatorName && (
                             <span className="ml-1 text-[#1B365D] font-semibold">
                               [{h.delegatorName} 대결]
                             </span>
@@ -572,6 +566,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                 <div className="text-xs font-bold text-slate-900 mb-2">결재 처리 의견 입력</div>
                 <textarea
                   rows={2}
+                  maxLength={500}
                   value={decisionComment}
                   onChange={(e) => setDecisionComment(e.target.value)}
                   placeholder="승인 또는 반려 사유를 입력하세요."

@@ -19,8 +19,6 @@ public class SupplierDto {
         @Size(max = 100)
         private String name;
 
-        @Size(max = 30)
-        private String businessNo;
 
         @Size(max = 50)
         private String contactName;
@@ -28,17 +26,9 @@ public class SupplierDto {
         @Size(max = 30)
         private String contactPhone;
 
-        @Size(max = 100)
-        private String email;
 
-        @Size(max = 255)
-        private String address;
 
-        @Min(value = 0, message = "리드타임은 0 이상이어야 합니다.")
-        private Integer leadTimeDays = 3;
 
-        @Size(max = 50)
-        private String category = "생활용품사업팀";
 
         private String status = "ACTIVE";
     }
@@ -49,13 +39,8 @@ public class SupplierDto {
         private String id;
         private String code;
         private String name;
-        private String businessNo;
         private String contactName;
         private String contactPhone;
-        private String email;
-        private String address;
-        private Integer leadTimeDays;
-        private String category;
         private String status;
     }
 }

@@ -32,6 +32,11 @@ public interface ApprovalMapper {
             @Param("approverId") Long approverId,
             @Param("setApprovedAt") boolean setApprovedAt);
 
+    List<Long> findActorApprovalHistory(
+            @Param("purchaseId") Long purchaseId,
+            @Param("outboundId") Long outboundId,
+            @Param("approverId") Long approverId);
+
     void insertApprovalHistory(
             @Param("purchaseId") Long purchaseId,
             @Param("outboundId") Long outboundId,

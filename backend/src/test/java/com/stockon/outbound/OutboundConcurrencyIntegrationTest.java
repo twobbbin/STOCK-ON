@@ -1,6 +1,8 @@
 
 package com.stockon.outbound;
 
+import com.stockon.common.exception.BusinessException;
+import com.stockon.common.exception.ErrorCode;
 import com.stockon.outbound.domain.OutboundStatus;
 import com.stockon.outbound.dto.OutboundCreateRequest;
 import com.stockon.outbound.dto.OutboundDetailResponse;
@@ -394,6 +396,15 @@ class OutboundConcurrencyIntegrationTest {
                     "출고 승인 성공"
             );
 
+        } catch (BusinessException e) {
+
+            assertEquals(ErrorCode.INSUFFICIENT_STOCK, e.getErrorCode());
+            assertFalse(
+                    TransactionSynchronizationManager
+                            .isActualTransactionActive()
+            );
+
+            return new OperationResult(false, e.getMessage());
         } catch (IllegalStateException e) {
 
             assertFalse(

@@ -1,6 +1,8 @@
 
 package com.stockon.outbound;
 
+import com.stockon.common.exception.BusinessException;
+import com.stockon.common.exception.ErrorCode;
 import com.stockon.outbound.domain.OutboundStatus;
 import com.stockon.outbound.dto.OutboundCreateRequest;
 import com.stockon.outbound.dto.OutboundDetailResponse;
@@ -397,14 +399,16 @@ class OutboundServiceIntegrationTest {
                 createItemRequest(fefoItemId, 121)
         );
 
-        assertThrows(
-                IllegalStateException.class,
+        BusinessException exception = assertThrows(
+                BusinessException.class,
                 () -> outboundService.createOutboundRequest(
                         departmentId,
                         requesterId,
                         request
                 )
         );
+
+        assertEquals(ErrorCode.INSUFFICIENT_STOCK, exception.getErrorCode());
 
         assertEquals(0, getOutboundCount(requesterId));
 
@@ -683,14 +687,16 @@ class OutboundServiceIntegrationTest {
                 createItemRequest(fifoItemId, 101)
         );
 
-        assertThrows(
-                IllegalStateException.class,
+        BusinessException exception = assertThrows(
+                BusinessException.class,
                 () -> outboundService.createOutboundRequest(
                         departmentId,
                         requesterId,
                         request
                 )
         );
+
+        assertEquals(ErrorCode.INSUFFICIENT_STOCK, exception.getErrorCode());
 
         assertEquals(0, getOutboundCount(requesterId));
 

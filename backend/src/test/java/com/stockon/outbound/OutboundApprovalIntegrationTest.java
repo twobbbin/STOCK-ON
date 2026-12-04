@@ -1,6 +1,8 @@
 
 package com.stockon.outbound;
 
+import com.stockon.common.exception.BusinessException;
+import com.stockon.common.exception.ErrorCode;
 import com.stockon.outbound.domain.OutboundStatus;
 import com.stockon.outbound.dto.OutboundCreateRequest;
 import com.stockon.outbound.dto.OutboundDetailResponse;
@@ -843,13 +845,15 @@ class OutboundApprovalIntegrationTest {
 
         // 요청 수량 45개보다 현재 재고 40개가 적으므로
         // 승인 실패해야 함
-        assertThrows(
-                IllegalStateException.class,
+        BusinessException exception = assertThrows(
+                BusinessException.class,
                 () -> outboundService.approveOutboundRequest(
                         created.getOutboundId(),
                         approverId
                 )
         );
+
+        assertEquals(ErrorCode.INSUFFICIENT_STOCK, exception.getErrorCode());
 
         // 승인 실패 후 기존 PENDING 상태 유지
         assertEquals(

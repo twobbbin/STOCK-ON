@@ -3,7 +3,7 @@ import { Eye, Plus, Search } from 'lucide-react';
 import { Pagination } from '../components/common/Pagination';
 import { ApprovalStatusBadge } from '../components/common/StatusBadge';
 import { PurchaseOrderDocument } from '../components/documents/PurchaseOrderDocument';
-import { erpService } from '../services/erpService';
+import { abdService } from '../services/abdService';
 import {
   ApprovalStatus,
   Item,
@@ -40,9 +40,9 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
 
   const loadData = async () => {
     const [poRes, itemRes, supRes] = await Promise.all([
-      erpService.getPurchaseOrders(),
-      erpService.getItems(),
-      erpService.getSuppliers(),
+      abdService.getPurchaseOrders(),
+      abdService.getItems(),
+      abdService.getSuppliers(),
     ]);
     setOrders(poRes.data);
     setItems(itemRes.data.filter((i) => i.status === 'ACTIVE'));
@@ -50,7 +50,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
   };
 
   useEffect(() => {
-    loadData();
+    loadData().catch(e => onNotify('error', e.message));
   }, []);
 
   useEffect(() => {
@@ -69,7 +69,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
         po.poNo.toLowerCase().includes(q) ||
         po.supplierName.toLowerCase().includes(q) ||
         po.requesterName.toLowerCase().includes(q) ||
-        po.lines.some((l) => l.itemName.toLowerCase().includes(q) || l.sku.toLowerCase().includes(q))
+        (po.lines ?? []).some((l) => l.itemName.toLowerCase().includes(q) || l.sku.toLowerCase().includes(q))
       );
     });
   }, [orders, search, statusFilter, policy.teamScopedOnly, user.department]);
@@ -89,7 +89,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
         onNotify={onNotify}
         onSuccess={async () => {
           setActiveDoc(null);
-          await loadData();
+          await loadData().catch(e => onNotify('error', e.message));
           onDataChanged();
         }}
       />
@@ -137,10 +137,9 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
             className="px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white text-slate-700 focus:outline-none focus:border-[#1B365D]"
           >
             <option value="ALL">전체 상태</option>
-            <option value="PENDING_MANAGER">1차 결재대기</option>
-            <option value="PENDING_EXECUTIVE">최종 결재대기</option>
+            <option value="PENDING">결재대기</option>
             <option value="APPROVED">승인완료 (입고대기)</option>
-            <option value="PARTIAL_INBOUND">부분입고</option>
+            <option value="CANCELLED">취소</option>
             <option value="COMPLETED">입고완료</option>
             <option value="REJECTED">반려</option>
           </select>
@@ -156,7 +155,6 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
                 <th className="text-left font-semibold px-3 py-2">발주 품목</th>
                 <th className="text-right font-semibold px-3 py-2">합계 금액</th>
                 <th className="text-left font-semibold px-3 py-2">기안자 · 요청일</th>
-                <th className="text-left font-semibold px-3 py-2">납기요청일</th>
                 <th className="text-left font-semibold px-3 py-2">진행상태</th>
                 <th className="text-right font-semibold px-3 py-2">문서</th>
               </tr>
@@ -164,7 +162,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
             <tbody className="divide-y divide-[#E5E9F0]">
               {pagedOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-3 py-8 text-center text-slate-500">
+                  <td colSpan={8} className="px-3 py-8 text-center text-slate-500">
                     조회된 발주 요청서가 없습니다.
                   </td>
                 </tr>
@@ -172,7 +170,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
                 pagedOrders.map((po) => (
                   <tr
                     key={po.id}
-                    onClick={() => setActiveDoc({ mode: 'view', order: po })}
+                    onClick={() => abdService.getPurchaseOrder(po.id).then(r => setActiveDoc({mode:'view',order:r.data})).catch(e=>onNotify('error',e.message))}
                     className="hover:bg-[#F8FAFC] cursor-pointer"
                   >
                     <td className="px-3 py-2 font-mono font-semibold text-[#1B365D] whitespace-nowrap">
@@ -194,9 +192,6 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
                     <td className="px-3 py-2 whitespace-nowrap text-slate-600">
                       {po.requesterName} · <span className="font-mono">{po.requestDate}</span>
                     </td>
-                    <td className="px-3 py-2 font-mono tabular-nums text-slate-600 whitespace-nowrap">
-                      {po.expectedDate}
-                    </td>
                     <td className="px-3 py-2 whitespace-nowrap">
                       <ApprovalStatusBadge status={po.status} />
                     </td>
@@ -205,7 +200,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setActiveDoc({ mode: 'view', order: po });
+                          abdService.getPurchaseOrder(po.id).then(r => setActiveDoc({mode:'view',order:r.data})).catch(e=>onNotify('error',e.message));
                         }}
                         className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] border border-[#CBD5E1] text-slate-700 hover:bg-[#F3F5F8] text-[11px] font-medium"
                       >
