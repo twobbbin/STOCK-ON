@@ -1,3 +1,4 @@
+import { ApprovalStatusBadge } from '../common/StatusBadge';
 import React, { useState } from 'react';
 import {
   ArrowLeft,
@@ -10,7 +11,6 @@ import {
 import { outboundService } from '../../services/outboundService';
 
 import {
-  getOutboundStatusLabel,
 } from '../../types/outbound';
 
 import type {
@@ -127,35 +127,9 @@ function formatDateTime(
     .slice(0, 16);
 }
 
-const STATUS_CLASSES: Record<OutboundStatus, string> = {
-  PENDING:
-    'bg-amber-50 text-amber-700 border-amber-200',
 
-  APPROVED:
-    'bg-emerald-50 text-emerald-700 border-emerald-200',
-
-  REJECTED:
-    'bg-red-50 text-red-700 border-red-200',
-
-  CANCELLED:
-    'bg-slate-100 text-slate-600 border-slate-300',
-};
-
-function OutboundStatusBadge({
-  status,
-}: {
-  status: OutboundStatus;
-}) {
-  return (
-    <span
-      className={
-        `inline-flex px-2 py-1 border rounded-[3px] ` +
-        `text-[11px] font-semibold ${STATUS_CLASSES[status]}`
-      }
-    >
-      {getOutboundStatusLabel(status)}
-    </span>
-  );
+function OutboundStatusBadge({ status }: { status: OutboundStatus }) {
+  return <ApprovalStatusBadge status={status} textOnly />;
 }
 
 
@@ -678,7 +652,7 @@ export const RemoteOutboundRequestDocument:
                       className={inputClass}
                     />
                   ) : (
-                    <>{request?.usagePurpose}{request?.approvalRequestMode==='EMERGENCY_PROXY' && <p>비상대결 요청: {request.emergencyReason}</p>}</>
+                    <>{request?.usagePurpose}{request?.approvalRequestMode==='EMERGENCY_PROXY' && <div className="mt-2 border-t border-slate-200 pt-2 text-xs"><div>결재 방식: <span className="text-slate-600 font-medium">비상대결</span></div><div className="mt-1 text-slate-600">대결 사유: {request.emergencyReason}</div></div>}</>
                   )}
                 </td>
               </tr>
@@ -701,7 +675,7 @@ export const RemoteOutboundRequestDocument:
                 </td>
 
                 <th className={labelClass}>
-                  승인자
+                  결재자
                 </th>
 
                 <td className={cellClass}>
@@ -711,7 +685,7 @@ export const RemoteOutboundRequestDocument:
 
               <tr>
                 <th className={labelClass}>
-                  승인일시
+                  결재일시
                 </th>
 
                 <td className={cellClass}>

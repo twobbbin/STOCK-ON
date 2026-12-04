@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
-import { getApprovalStatusLabel } from '../../services/erpService';
+import { ApprovalStatusBadge } from '../common/StatusBadge';
 import {
   BusinessTeam,
   Item,
@@ -301,7 +301,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                     결재상태
                   </th>
                   <td className="border border-slate-400 px-3 py-2 font-medium text-slate-900">
-                    {isCreate ? '작성중 (미상신)' : order ? getApprovalStatusLabel(order.status) : '-'}
+                    {isCreate ? '작성중 (미상신)' : order ? <ApprovalStatusBadge status={order.status} textOnly /> : '-'}
                   </td>
                   <th className="bg-[#F4F6F9] border border-slate-400 px-3 py-2 text-left font-semibold text-slate-800">
                     합계 금액
@@ -510,7 +510,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                       />
                     ) : (
                       <div className="min-h-[48px] whitespace-pre-wrap leading-relaxed">
-                        {order?.note || '-'}{order?.approvalRequestMode==='EMERGENCY_PROXY' && <p>비상대결 요청: {order.emergencyReason}</p>}
+                        {order?.note || '-'}{order?.approvalRequestMode==='EMERGENCY_PROXY' && <div className="mt-2 border-t border-slate-200 pt-2 text-xs"><div>결재 방식: <span className="text-slate-600 font-medium">비상대결</span></div><div className="mt-1 text-slate-600">대결 사유: {order.emergencyReason}</div></div>}
                       </div>
                     )}
                   </td>

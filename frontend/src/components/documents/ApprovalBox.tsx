@@ -29,14 +29,16 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
     personName: string,
     dateText: string,
     stampText: string,
-    stampTone: 'navy' | 'red' | 'muted'
+    stampTone: 'navy' | 'green' | 'red' | 'muted'
   ) => {
     const toneClass =
       stampTone === 'navy'
-        ? 'border-[#1B365D] text-[#1B365D]'
+        ? 'text-[#1B365D]'
+        : stampTone === 'green'
+        ? 'text-green-800'
         : stampTone === 'red'
-        ? 'border-[#991B1B] text-[#991B1B]'
-        : 'border-slate-300 text-slate-400';
+        ? 'text-[#991B1B]'
+        : 'text-slate-500';
 
     return (
       <td className="w-[74px] border border-slate-500 p-0 align-top">
@@ -46,10 +48,10 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
         <div className="h-[52px] flex items-center justify-center px-1">
           {stampText ? (
             <div
-              className={`px-1.5 py-0.5 border text-[10px] font-bold tracking-tight text-center leading-tight ${toneClass}`}
+              className={`px-1.5 py-0.5 text-[11px] font-medium text-center leading-tight ${toneClass}`}
             >
+              {personName && <div className="font-medium text-[11px] mb-1">{personName}</div>}
               <div>{stampText}</div>
-              {personName && <div className="font-normal text-[9px] mt-0.5">{personName}</div>}
             </div>
           ) : (
             <span className="text-[10px] text-slate-400">-</span>
@@ -81,7 +83,7 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
             isDraft ? '작성중' : '상신',
             isDraft ? 'muted' : 'navy'
           )}
-          {renderStampCell('결재', decision?.approverName ?? '', decision?.timestamp.slice(5,10) ?? '', decision ? (decision.action === 'REJECTED' ? '반려' : decision.isDelegated ? '대결승인' : '승인') : status === 'CANCELLED' ? '취소' : '대기', decision ? (decision.action === 'REJECTED' ? 'red' : 'navy') : 'muted')}
+          {renderStampCell('결재', decision?.approverName ?? '', decision?.timestamp.slice(5,10) ?? '', decision ? (decision.action === 'REJECTED' ? '반려' : '승인') : status === 'CANCELLED' ? '취소' : '대기', decision ? (decision.action === 'REJECTED' ? 'red' : 'green') : 'muted')}
         </tr>
       </tbody>
     </table>

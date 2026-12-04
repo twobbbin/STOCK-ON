@@ -1,3 +1,4 @@
+import { ApprovalStatusBadge } from '../components/common/StatusBadge';
 import React, {
   useCallback,
   useEffect,
@@ -29,7 +30,6 @@ import {
 } from '../services/outboundService';
 
 import {
-  getOutboundStatusLabel,
 } from '../types/outbound';
 
 import type {
@@ -89,19 +89,6 @@ type StatusFilter = 'ALL' | OutboundStatus;
 // 3. 공통 스타일 및 상태 표시
 // ======================================================
 
-const STATUS_CLASSES: Record<OutboundStatus, string> = {
-  PENDING:
-    'bg-amber-50 text-amber-700 border-amber-200',
-
-  APPROVED:
-    'bg-emerald-50 text-emerald-700 border-emerald-200',
-
-  REJECTED:
-    'bg-red-50 text-red-700 border-red-200',
-
-  CANCELLED:
-    'bg-slate-100 text-slate-600 border-slate-300',
-};
 
 const secondaryButtonClass =
   'inline-flex items-center justify-center gap-1.5 ' +
@@ -127,21 +114,8 @@ function getErrorMessage(
     : fallback;
 }
 
-function OutboundStatusBadge({
-  status,
-}: {
-  status: OutboundStatus;
-}) {
-  return (
-    <span
-      className={
-        `inline-flex px-2 py-1 border rounded-[3px] ` +
-        `text-[11px] font-semibold ${STATUS_CLASSES[status]}`
-      }
-    >
-      {getOutboundStatusLabel(status)}
-    </span>
-  );
+function OutboundStatusBadge({ status }: { status: OutboundStatus }) {
+  return <ApprovalStatusBadge status={status} />;
 }
 
 
@@ -830,7 +804,7 @@ export const RemoteOutboundView:
                 </th>
 
                 <th className="text-left px-3 py-2">
-                  승인자
+                  결재자
                 </th>
 
                 <th className="text-left px-3 py-2">

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Clock, CheckCircle, XCircle, MinusCircle, Check } from 'lucide-react';
 import { ApprovalStatus, HistoryType, InventoryLot } from '../../types/erp';
 
 type BadgeVariant = 'neutral' | 'navy' | 'blue' | 'green' | 'amber' | 'red';
@@ -30,19 +31,19 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   );
 };
 
-export const ApprovalStatusBadge: React.FC<{ status: ApprovalStatus }> = ({ status }) => {
-  const config: Record<ApprovalStatus, { label: string; variant: BadgeVariant }> = {
-    PENDING: { label: '결재대기', variant: 'amber' },
-    PENDING_MANAGER: { label: '1차 결재대기', variant: 'amber' },
-    PENDING_EXECUTIVE: { label: '최종 결재대기', variant: 'blue' },
-    APPROVED: { label: '승인완료', variant: 'green' },
-    REJECTED: { label: '반려', variant: 'red' },
-    PARTIAL_INBOUND: { label: '부분입고', variant: 'blue' },
-    COMPLETED: { label: '처리완료', variant: 'neutral' },
-    CANCELLED: { label: '취소', variant: 'neutral' },
-  };
-  const { label, variant } = config[status];
-  return <StatusBadge label={label} variant={variant} />;
+export const ApprovalStatusBadge: React.FC<{ status: ApprovalStatus; textOnly?: boolean }> = ({ status, textOnly = false }) => {
+  const config = {
+    PENDING: { label: '결재대기', Icon: Clock, tone: 'text-slate-600' },
+    PENDING_MANAGER: { label: '1차 결재대기', Icon: Clock, tone: 'text-slate-600' },
+    PENDING_EXECUTIVE: { label: '최종 결재대기', Icon: Clock, tone: 'text-slate-600' },
+    APPROVED: { label: '승인', Icon: CheckCircle, tone: 'text-green-800' },
+    REJECTED: { label: '반려', Icon: XCircle, tone: 'text-red-800' },
+    PARTIAL_INBOUND: { label: '부분입고', Icon: Clock, tone: 'text-slate-600' },
+    COMPLETED: { label: '처리완료', Icon: Check, tone: 'text-slate-700' },
+    CANCELLED: { label: '취소', Icon: MinusCircle, tone: 'text-slate-500' },
+  } satisfies Record<ApprovalStatus, { label: string; Icon: typeof Clock; tone: string }>;
+  const { label, Icon, tone } = config[status];
+  return <span className={`inline-flex items-center gap-1.5 text-xs whitespace-nowrap ${tone}`}>{!textOnly && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}{label}</span>;
 };
 
 export const LotStatusBadge: React.FC<{ status: InventoryLot['status'] }> = ({ status }) => {
