@@ -1,13 +1,18 @@
 
 package com.stockon.inventory.controller;
 
+import com.stockon.inventory.dto.SafetyStockUpdateRequest;
 import com.stockon.inventory.service.InventoryService;
+
+import jakarta.validation.Valid;
 
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/inventory")
@@ -79,5 +84,21 @@ public class InventoryController {
                 toDate
             )
         );
+    }
+
+    // 안전재고 변경
+    @PatchMapping("/items/{itemId}/safety-stock")
+    public ResponseEntity<?> updateSafetyStock(
+        @PathVariable Long itemId,
+        @Valid @RequestBody SafetyStockUpdateRequest request
+    ) {
+        inventoryService.updateSafetyStock(itemId, request);
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("itemId", itemId);
+        result.put("safetyStock", request.getSafetyStock());
+        result.put("message", "안전재고가 변경되었습니다.");
+
+        return ResponseEntity.ok(result);
     }
 }

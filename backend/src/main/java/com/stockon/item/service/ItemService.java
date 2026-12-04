@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.stereotype.Service;
+import com.stockon.common.security.InventoryAccess;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.stockon.common.exception.BusinessException;
@@ -52,6 +53,7 @@ public class ItemService {
     @Transactional
     public Long createItem(ItemCreateRequest request) {
 
+        InventoryAccess.own(request.getDepartmentId());
         request.setItemCode(request.getItemCode().trim());
         request.setItemName(request.getItemName().trim());
         request.setCategory(request.getCategory().trim());
@@ -82,8 +84,9 @@ public class ItemService {
             Long itemId,
             ItemUpdateRequest request) {
 
-        getItemDetail(itemId);
+        InventoryAccess.own(getItemDetail(itemId).get("department_id"));
 
+        InventoryAccess.own(request.getDepartmentId());
         request.setItemCode(request.getItemCode().trim());
         request.setItemName(request.getItemName().trim());
         request.setCategory(request.getCategory().trim());
@@ -108,7 +111,7 @@ public class ItemService {
             Long itemId,
             Boolean active) {
 
-        getItemDetail(itemId);
+        InventoryAccess.own(getItemDetail(itemId).get("department_id"));
 
         itemMapper.updateActiveStatus(itemId, active);
     }

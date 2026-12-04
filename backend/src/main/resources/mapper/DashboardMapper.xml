@@ -16,7 +16,7 @@ SELECT i.item_id AS itemId,i.item_code AS sku,i.item_name AS itemName,d.dept_nam
   <select id="expiring" resultType="com.stockon.dashboard.dto.ExpiringLot">
 SELECT l.lot_id AS id,l.lot_number AS lotNo,i.item_name AS itemName,d.dept_name AS team,i.unit,l.quantity,l.expiration_date AS expiryDate,DATEDIFF(l.expiration_date,#{today}) AS daysLeft
  FROM inventory_lots l JOIN items i ON i.item_id=l.item_id JOIN departments d ON d.department_id=i.department_id
- WHERE l.quantity>0 AND l.expiration_date BETWEEN #{today} AND DATE_ADD(#{today},INTERVAL 30 DAY) ORDER BY l.expiration_date,l.lot_id
+ WHERE l.quantity>0 AND i.has_expiration=1 AND l.expiration_date >= #{today} AND l.manufacture_date IS NOT NULL AND l.expiration_date > l.manufacture_date AND DATEDIFF(l.expiration_date,#{today}) &lt;= DATEDIFF(l.expiration_date,l.manufacture_date)*0.30 ORDER BY l.expiration_date,l.lot_id
   </select>
   <select id="pending" resultType="com.stockon.dashboard.dto.PendingApprovalDoc">
 SELECT * FROM (

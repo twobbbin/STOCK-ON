@@ -142,7 +142,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           onClick={() => navigate('inventory')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
         >
-          <div className="text-[11px] font-medium text-slate-500">유효기간 임박 (30일 이내)</div>
+          <div className="text-[11px] font-medium text-slate-500">유효기간 임박 (잔여기간 30% 이하)</div>
           <div className="mt-1.5 flex items-baseline gap-1.5">
             <span
               className={`text-xl font-bold font-mono tabular-nums ${
@@ -372,7 +372,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <div className="bg-white border border-[#D5DBE3] rounded-[3px] overflow-hidden">
           <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#D5DBE3] flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-900">유효기간 임박 LOT (30일 이내)</h3>
+            <h3 className="text-xs font-bold text-slate-900">유효기간 임박 LOT (잔여기간 30% 이하)</h3>
             <button
               type="button"
               onClick={() => navigate('inventory')}

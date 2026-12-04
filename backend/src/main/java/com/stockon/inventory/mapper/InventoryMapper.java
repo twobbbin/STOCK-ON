@@ -4,6 +4,7 @@ package com.stockon.inventory.mapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -11,6 +12,29 @@ import java.util.Map;
 
 @Mapper
 public interface InventoryMapper {
+    @Select("SELECT department_id FROM items WHERE item_id = #{itemId}")
+    Long findItemDepartment(@Param("itemId") Long itemId);
+
+    // 품목 존재 여부 확인
+    @Select("""
+        SELECT COUNT(*)
+        FROM items
+        WHERE item_id = #{itemId}
+        """)
+    int countItemById(
+        @Param("itemId") Long itemId
+    );
+
+    // 안전재고 변경
+    @Update("""
+        UPDATE items
+        SET safety_stock = #{safetyStock}
+        WHERE item_id = #{itemId}
+        """)
+    int updateSafetyStock(
+        @Param("itemId") Long itemId,
+        @Param("safetyStock") Integer safetyStock
+    );
 
     // LOT별 재고 현황
     @Select("""
@@ -34,26 +58,45 @@ public interface InventoryMapper {
             il.version AS version,
             il.received_at AS receivedAt,
             il.updated_at AS updatedAt,
+
             CASE
                 WHEN i.has_expiration = FALSE
                      OR il.expiration_date IS NULL
                     THEN 'NO_EXPIRATION'
+
                 WHEN il.expiration_date &lt; CURDATE()
                     THEN 'EXPIRED'
-                WHEN il.expiration_date &lt;= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+
+                WHEN il.manufacture_date IS NULL
+                     OR il.expiration_date &lt;= il.manufacture_date
+                    THEN 'NORMAL'
+
+                WHEN DATEDIFF(
+                    il.expiration_date,
+                    CURDATE()
+                ) &lt;= DATEDIFF(
+                    il.expiration_date,
+                    il.manufacture_date
+                ) * 0.30
                     THEN 'EXPIRING'
+
                 ELSE 'NORMAL'
             END AS expirationStatus,
+
             CASE
                 WHEN COALESCE(total.total_quantity, 0) &lt; i.safety_stock
                     THEN 'LOW'
                 ELSE 'NORMAL'
             END AS stockStatus
+
         FROM inventory_lots il
+
         JOIN items i
             ON il.item_id = i.item_id
+
         JOIN departments d
             ON i.department_id = d.department_id
+
         LEFT JOIN (
             SELECT
                 item_id,
@@ -62,6 +105,7 @@ public interface InventoryMapper {
             GROUP BY item_id
         ) total
             ON total.item_id = i.item_id
+
         WHERE 1 = 1
 
         <if test="departmentId != null">
@@ -85,10 +129,23 @@ public interface InventoryMapper {
                 WHEN i.has_expiration = FALSE
                      OR il.expiration_date IS NULL
                     THEN 'NO_EXPIRATION'
+
                 WHEN il.expiration_date &lt; CURDATE()
                     THEN 'EXPIRED'
-                WHEN il.expiration_date &lt;= DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+
+                WHEN il.manufacture_date IS NULL
+                     OR il.expiration_date &lt;= il.manufacture_date
+                    THEN 'NORMAL'
+
+                WHEN DATEDIFF(
+                    il.expiration_date,
+                    CURDATE()
+                ) &lt;= DATEDIFF(
+                    il.expiration_date,
+                    il.manufacture_date
+                ) * 0.30
                     THEN 'EXPIRING'
+
                 ELSE 'NORMAL'
             END = #{expirationStatus}
         </if>
@@ -101,7 +158,10 @@ public interface InventoryMapper {
             END = #{stockStatus}
         </if>
 
-        ORDER BY i.item_name ASC, il.expiration_date ASC, il.lot_id ASC
+        ORDER BY
+            i.item_name ASC,
+            il.expiration_date ASC,
+            il.lot_id ASC
         </script>
         """)
     List<Map<String, Object>> findInventoryLots(
@@ -126,16 +186,21 @@ public interface InventoryMapper {
             i.safety_stock AS safetyStock,
             COALESCE(SUM(il.quantity), 0) AS totalQuantity,
             COUNT(il.lot_id) AS lotCount,
+
             CASE
                 WHEN COALESCE(SUM(il.quantity), 0) &lt; i.safety_stock
                     THEN 'LOW'
                 ELSE 'NORMAL'
             END AS stockStatus
+
         FROM items i
+
         JOIN departments d
             ON i.department_id = d.department_id
+
         LEFT JOIN inventory_lots il
             ON i.item_id = il.item_id
+
         WHERE i.is_active = TRUE
 
         <if test="departmentId != null">
@@ -192,15 +257,21 @@ public interface InventoryMapper {
             im.actor_id AS actorId,
             u.name AS actorName,
             im.occurred_at AS occurredAt
+
         FROM inventory_movements im
+
         JOIN items i
             ON im.item_id = i.item_id
+
         JOIN departments d
             ON i.department_id = d.department_id
+
         JOIN inventory_lots il
             ON im.lot_id = il.lot_id
+
         LEFT JOIN users u
             ON im.actor_id = u.user_id
+
         WHERE 1 = 1
 
         <if test="departmentId != null">
@@ -223,7 +294,9 @@ public interface InventoryMapper {
             AND im.occurred_at &lt; DATE_ADD(#{toDate}, INTERVAL 1 DAY)
         </if>
 
-        ORDER BY im.occurred_at DESC, im.movement_id DESC
+        ORDER BY
+            im.occurred_at DESC,
+            im.movement_id DESC
         </script>
         """)
     List<Map<String, Object>> findInventoryMovements(

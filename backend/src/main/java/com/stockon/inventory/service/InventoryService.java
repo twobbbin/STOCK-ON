@@ -1,9 +1,12 @@
 
 package com.stockon.inventory.service;
 
+import com.stockon.inventory.dto.SafetyStockUpdateRequest;
 import com.stockon.inventory.mapper.InventoryMapper;
 
 import org.springframework.stereotype.Service;
+import com.stockon.common.security.InventoryAccess;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -61,7 +64,6 @@ public class InventoryService {
         LocalDate fromDate,
         LocalDate toDate
     ) {
-
         validateMovementType(movementType);
 
         if (fromDate != null && toDate != null
@@ -78,6 +80,31 @@ public class InventoryService {
             fromDate,
             toDate
         );
+    }
+
+    // 안전재고 변경
+    @Transactional
+    public void updateSafetyStock(
+        Long itemId,
+        SafetyStockUpdateRequest request
+    ) {
+        InventoryAccess.own(inventoryMapper.findItemDepartment(itemId));
+        if (inventoryMapper.countItemById(itemId) == 0) {
+            throw new IllegalArgumentException(
+                "존재하지 않는 품목입니다."
+            );
+        }
+
+        int updatedRows = inventoryMapper.updateSafetyStock(
+            itemId,
+            request.getSafetyStock()
+        );
+
+        if (updatedRows != 1) {
+            throw new IllegalStateException(
+                "안전재고 변경에 실패했습니다."
+            );
+        }
     }
 
     private String normalize(String value) {

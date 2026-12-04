@@ -8,7 +8,6 @@ import jakarta.validation.constraints.Size;
 
 public class StocktakeRequest {
 
-    @NotNull
     private Long checkerId;
 
     @NotNull

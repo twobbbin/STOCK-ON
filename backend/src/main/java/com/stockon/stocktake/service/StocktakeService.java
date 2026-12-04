@@ -7,6 +7,7 @@ import com.stockon.stocktake.dto.StocktakeRequest;
 import com.stockon.stocktake.mapper.StocktakeMapper;
 
 import org.springframework.stereotype.Service;
+import com.stockon.common.security.InventoryAccess;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
@@ -27,6 +28,7 @@ public class StocktakeService {
         Long departmentId,
         String keyword
     ) {
+        departmentId = InventoryAccess.manager().getDepartmentId();
         return stocktakeMapper.findStocktakeLots(
             departmentId,
             normalize(keyword)
@@ -40,6 +42,7 @@ public class StocktakeService {
         StocktakeRequest request
     ) {
 
+        request.setCheckerId(InventoryAccess.manager().getUserId());
         if (stocktakeMapper.countActiveChecker(
             request.getCheckerId()
         ) == 0) {
@@ -57,6 +60,7 @@ public class StocktakeService {
             );
         }
 
+        InventoryAccess.own(lot.getDepartmentId());
         // 다른 작업자가 먼저 재고를 변경했는지 확인
         if (!lot.getVersion().equals(request.getExpectedVersion())) {
             throw new IllegalStateException(

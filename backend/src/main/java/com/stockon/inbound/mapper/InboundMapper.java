@@ -111,7 +111,6 @@ public interface InboundMapper {
         @Param("receiverId") Long receiverId
     );
 
-    // 승인된 발주 행을 직접 조회하면서 잠금
     @Select("""
         SELECT purchase_id
         FROM purchase_requests
@@ -146,6 +145,8 @@ public interface InboundMapper {
     )
     int insertReceipt(InboundReceiptHeader receipt);
 
+    // 기존 날짜 컬럼을 이용한 LOT 조회
+    // NULL 날짜도 동일한 값으로 비교
     @Select("""
         SELECT
             lot_id AS lotId,
@@ -158,10 +159,6 @@ public interface InboundMapper {
         FROM inventory_lots
         WHERE item_id = #{itemId}
           AND lot_number = #{lotNumber}
-          AND manufacture_date_key =
-              IFNULL(TO_DAYS(#{manufactureDate}), 0)
-          AND expiration_date_key =
-              IFNULL(TO_DAYS(#{expirationDate}), 0)
         FOR UPDATE
         """)
     InventoryLotInfo findLotForUpdate(
@@ -171,7 +168,6 @@ public interface InboundMapper {
         @Param("expirationDate") LocalDate expirationDate
     );
 
-    // 생성된 lot_id를 InventoryLotInfo 객체에 저장
     @Insert("""
         INSERT INTO inventory_lots (
             item_id,

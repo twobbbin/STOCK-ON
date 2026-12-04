@@ -10,6 +10,7 @@ import com.stockon.inbound.dto.PurchaseItemInfo;
 import com.stockon.inbound.mapper.InboundMapper;
 
 import org.springframework.stereotype.Service;
+import com.stockon.common.security.InventoryAccess;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
@@ -29,7 +30,8 @@ public class InboundService {
     }
 
     public List<Map<String, Object>> getApprovedPurchases() {
-        return inboundMapper.findApprovedPurchases();
+        var actor = InventoryAccess.manager();
+        return inboundMapper.findApprovedPurchases().stream().filter(p -> p.get("departmentId") instanceof Number n && n.longValue() == actor.getDepartmentId()).toList();
     }
 
     public Map<String, Object> getPurchaseDetail(Long purchaseId) {
@@ -41,6 +43,7 @@ public class InboundService {
             throw new IllegalArgumentException("존재하지 않는 발주입니다.");
         }
 
+        InventoryAccess.own(purchase.get("departmentId"));
         List<PurchaseItemInfo> items =
             inboundMapper.findPurchaseItems(purchaseId);
 
@@ -55,6 +58,7 @@ public class InboundService {
         InboundCompleteRequest request
     ) {
 
+        request.setReceiverId(InventoryAccess.manager().getUserId());
         Long approvedPurchaseId =
             inboundMapper.findApprovedPurchaseForUpdate(purchaseId);
 
@@ -64,6 +68,7 @@ public class InboundService {
             );
         }
 
+        getPurchaseDetail(purchaseId);
         if (inboundMapper.countActiveReceiver(request.getReceiverId()) == 0) {
             throw new IllegalArgumentException(
                 "유효한 입고 담당자 정보가 없습니다."
@@ -218,6 +223,9 @@ public class InboundService {
                 line.getExpirationDate()
             );
 
+            if (lot != null && (!java.util.Objects.equals(lot.getManufactureDate(), line.getManufactureDate()) || !java.util.Objects.equals(lot.getExpirationDate(), line.getExpirationDate()))) {
+                throw new com.stockon.common.exception.BusinessException(com.stockon.common.exception.ErrorCode.INVALID_INPUT, "기존 LOT 날짜와 일치하지 않습니다.");
+            }
             if (lot == null) {
 
                 InventoryLotInfo newLot = new InventoryLotInfo();

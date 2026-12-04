@@ -10,7 +10,6 @@ import java.util.List;
 
 public class InboundCompleteRequest {
 
-    @NotNull
     private Long receiverId;
 
     @Size(max = 500)
