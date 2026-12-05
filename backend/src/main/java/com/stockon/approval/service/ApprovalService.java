@@ -356,29 +356,4 @@ public class ApprovalService {
             throw new BusinessException(ErrorCode.INVALID_DOCUMENT_STATUS, "문서 상태 변경에 실패했습니다.");
         }
     }
-
-    private void deductStockForOutbound(Long outboundId, Long actorId) {
-        List<ApprovalDto.OutboundItemRow> items = approvalMapper.findOutboundItems(outboundId);
-        for (ApprovalDto.OutboundItemRow item : items) {
-            List<ApprovalDto.LotRow> lots = approvalMapper.findAvailableLotsForUpdate(item.getItemId());
-            int totalAvailable = lots.stream().mapToInt(ApprovalDto.LotRow::getQuantity).sum();
-            if (totalAvailable < item.getRequestedQty()) {
-                throw new IllegalStateException(
-                        item.getItemName() + "의 가용 재고(" + totalAvailable + item.getUnit()
-                                + ")가 요청 수량(" + item.getRequestedQty() + item.getUnit() + ")보다 부족합니다.");
-            }
-            int remaining = item.getRequestedQty();
-            for (ApprovalDto.LotRow lot : lots) {
-                if (remaining <= 0)
-                    break;
-                int take = Math.min(lot.getQuantity(), remaining);
-                int beforeQty = lot.getQuantity();
-                int afterQty = beforeQty - take;
-                approvalMapper.deductLotQuantity(lot.getLotId(), take);
-                approvalMapper.insertOutboundMovement(item.getItemId(), lot.getLotId(), actorId, beforeQty, -take,
-                        afterQty);
-                remaining -= take;
-            }
-        }
-    }
 }

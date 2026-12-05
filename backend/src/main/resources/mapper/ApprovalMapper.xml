@@ -167,43 +167,4 @@ ORDER BY ed.delegation_id DESC
             #{purchaseId}, #{outboundId}, #{approverId}, #{approverRole}, #{action}, #{approvalMode}, #{comment}
         )
     </insert>
-
-    <select id="findOutboundItems" resultType="com.stockon.approval.dto.ApprovalDto$OutboundItemRow">
-        SELECT ori.or_item_id,
-               ori.item_id,
-               i.item_name,
-               i.unit,
-               ori.requested_qty
-        FROM outbound_request_items ori
-        JOIN items i ON ori.item_id = i.item_id
-        WHERE ori.outbound_id = #{outboundId}
-        ORDER BY ori.or_item_id ASC
-    </select>
-
-    <select id="findAvailableLotsForUpdate" resultType="com.stockon.approval.dto.ApprovalDto$LotRow">
-        SELECT lot_id, item_id, lot_number, quantity,
-               DATE_FORMAT(expiration_date, '%Y-%m-%d') AS expiration_date
-        FROM inventory_lots
-        WHERE item_id = #{itemId}
-          AND quantity > 0
-        ORDER BY COALESCE(expiration_date, '9999-12-31') ASC, lot_id ASC
-        FOR UPDATE
-    </select>
-
-    <update id="deductLotQuantity">
-        UPDATE inventory_lots
-        SET quantity = quantity - #{deductQty},
-            version = version + 1
-        WHERE lot_id = #{lotId}
-          AND quantity >= #{deductQty}
-    </update>
-
-    <insert id="insertOutboundMovement">
-        INSERT INTO inventory_movements (
-            item_id, lot_id, actor_id, movement_type, before_qty, change_qty, after_qty
-        ) VALUES (
-            #{itemId}, #{lotId}, #{actorId}, 'OUTBOUND', #{beforeQty}, #{changeQty}, #{afterQty}
-        )
-    </insert>
-
 </mapper>

@@ -45,17 +45,4 @@ public interface ApprovalMapper {
             @Param("action") String action,
             @Param("approvalMode") String approvalMode,
             @Param("comment") String comment);
-
-    List<ApprovalDto.OutboundItemRow> findOutboundItems(@Param("outboundId") Long outboundId);
-    List<ApprovalDto.LotRow> findAvailableLotsForUpdate(@Param("itemId") Long itemId);
-
-    int deductLotQuantity(@Param("lotId") Long lotId, @Param("deductQty") Integer deductQty);
-
-    void insertOutboundMovement(
-            @Param("itemId") Long itemId,
-            @Param("lotId") Long lotId,
-            @Param("actorId") Long actorId,
-            @Param("beforeQty") Integer beforeQty,
-            @Param("changeQty") Integer changeQty,
-            @Param("afterQty") Integer afterQty);
 }

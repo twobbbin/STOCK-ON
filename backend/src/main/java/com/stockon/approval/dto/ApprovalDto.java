@@ -78,26 +78,6 @@ public class ApprovalDto {
 
     @Getter
     @Setter
-    public static class OutboundItemRow {
-        private Long orItemId;
-        private Long itemId;
-        private String itemName;
-        private String unit;
-        private Integer requestedQty;
-    }
-
-    @Getter
-    @Setter
-    public static class LotRow {
-        private Long lotId;
-        private Long itemId;
-        private String lotNumber;
-        private Integer quantity;
-        private String expirationDate;
-    }
-
-    @Getter
-    @Setter
     public static class ProcessResponse {
         private String docType;
         private String docId;
