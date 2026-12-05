@@ -9,7 +9,6 @@ import {
 import { Modal } from '../components/common/Modal';
 import { Pagination } from '../components/common/Pagination';
 import { LotStatusBadge, StatusBadge } from '../components/common/StatusBadge';
-import { computeDaysUntil, erpService } from '../services/erpService';
 import {
   BusinessTeam,
   InventoryLot,

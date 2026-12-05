@@ -6,7 +6,6 @@ import { Modal } from '../components/common/Modal';
 import { Pagination } from '../components/common/Pagination';
 import { StatusBadge } from '../components/common/StatusBadge';
 import { abdService } from '../services/abdService';
-import { erpService } from '../services/erpService';
 import { BusinessTeam, Item, RolePermissionPolicy, Supplier, User } from '../types/erp';
 
 interface ItemManagementViewProps {
