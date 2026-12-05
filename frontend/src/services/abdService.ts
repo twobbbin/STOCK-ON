@@ -1,4 +1,4 @@
-import { API_CONFIG, remoteHttpRequest, wrapResponse } from './apiClient';
+import { authenticatedFetch, remoteHttpRequest, wrapResponse } from './apiClient';
 import type { Item, Supplier, PurchaseOrder, BusinessTeam, User } from '../types/erp';
 const teams: Record<number, BusinessTeam> = {1:'생활용품사업팀',2:'화장품사업팀',3:'건강식품사업팀'};
 type RawItem = {item_id:number;item_code:string;item_name:string;department_id:number;category:string;unit:string;unit_price:number;safety_stock:number;has_expiration:boolean;is_active:boolean;updated_at:string};
@@ -7,8 +7,7 @@ function supplier(s: RawSupplier): Supplier { return {...s,id:String(s.id),conta
 function id(v:string) { const n=Number(v); if(!Number.isSafeInteger(n)||n<=0) throw new Error('유효하지 않은 ID입니다.'); return n; }
 export const abdService = {
  async getItems() {
-  const token=sessionStorage.getItem('stockon_access_token');
-  const r=await fetch(`${API_CONFIG.BASE_URL}/items`,{headers:token?{Authorization:`Bearer ${token}`}:{}});
+  const r=await authenticatedFetch('/items');
   if(!r.ok) throw new Error(`품목 조회 실패 (${r.status})`);
   const raw=await r.json(); const rows:RawItem[]=Array.isArray(raw)?raw:raw.value;
   if(!Array.isArray(rows)) throw new Error('품목 응답 형식 오류');

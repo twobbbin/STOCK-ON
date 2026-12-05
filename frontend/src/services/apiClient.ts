@@ -26,21 +26,23 @@ export const API_ENDPOINTS = {
   SYSTEM_AUDIT_LOGS: '/audit-logs',
 } as const;
 
+// Shared transport; response contracts remain owned by each domain.
+export function authenticatedFetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
+  const token = sessionStorage.getItem('stockon_access_token');
+  const headers = new Headers(options.headers);
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return fetch(`${API_CONFIG.BASE_URL}${endpoint}`, { ...options, headers });
+}
+
 export async function remoteHttpRequest<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
-  const token = sessionStorage.getItem('stockon_access_token');
-  const headers: HeadersInit = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(options.headers || {}),
-  };
-
-  const response = await fetch(`${API_CONFIG.BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  const headers = new Headers(options.headers);
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
+  const response = await authenticatedFetch(endpoint, { ...options, headers });
 
   if (!response.ok) {
     const errorPayload = await response.json().catch(() => ({}));

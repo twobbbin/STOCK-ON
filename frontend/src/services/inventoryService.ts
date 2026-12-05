@@ -1,11 +1,10 @@
-import { API_CONFIG, wrapResponse } from './apiClient';
+import { authenticatedFetch, wrapResponse } from './apiClient';
 import type { BusinessTeam, InventoryLot, Item } from '../types/erp';
 import { abdService } from './abdService';
 const teams: Record<number, BusinessTeam> = {1:'생활용품사업팀',2:'화장품사업팀',3:'건강식품사업팀'};
 function team(id:number):BusinessTeam { if(!teams[id]) throw new Error('알 수 없는 부서'); return teams[id]; }
 export async function inventoryRequest<T>(path:string, method='GET', body?:unknown):Promise<T> {
- const token=sessionStorage.getItem('stockon_access_token');
- const response=await fetch(`${API_CONFIG.BASE_URL}${path}`, {method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const response=await authenticatedFetch(path, {method,headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
  const raw=await response.text();
  let data: any;
  try { data=raw ? JSON.parse(raw) : null; } catch { data=null; }
