@@ -264,7 +264,7 @@ public class ApprovalService {
             if (!sameDepartment || !requesterIsStaff || emergencyProxy) {
                 throw new BusinessException(
                         ErrorCode.ACCESS_DENIED,
-                        "소속 부서 일반사원의 문서만 결재할 수 있습니다.");
+                        "소속 부서 일반사원의 정상 결재 문서만 처리할 수 있습니다.");
             }
 
         } else if (isDirector) {
@@ -272,7 +272,7 @@ public class ApprovalService {
             if (!(requesterIsStaff && emergencyProxy) && !(requesterIsManager && !emergencyProxy)) {
                 throw new BusinessException(
                         ErrorCode.ACCESS_DENIED,
-                        "결재할 수 없는 기안자의 문서입니다.");
+                        "부서 관리자 정상 기안 또는 일반사원 비상대결 문서만 처리할 수 있습니다.");
             }
         }
 

@@ -510,14 +510,15 @@ class OutboundStockServiceIntegrationTest {
                         Long.class
                 );
 
-        assertThrows(
-                IllegalArgumentException.class,
+        var error = assertThrows(
+                com.stockon.common.exception.BusinessException.class,
                 () -> outboundStockService.validateStock(
                         otherDepartmentId,
                         fefoItemId,
                         10
                 )
         );
+        assertEquals(com.stockon.common.exception.ErrorCode.ACCESS_DENIED, error.getErrorCode());
 
         System.out.println("타 부서 품목 출고 방지 성공!");
     }

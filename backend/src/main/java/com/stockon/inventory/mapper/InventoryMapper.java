@@ -50,8 +50,8 @@ public interface InventoryMapper {
             i.unit AS unit,
             i.has_expiration AS hasExpiration,
             il.lot_number AS lotNumber,
-            il.manufacture_date AS manufactureDate,
-            il.expiration_date AS expirationDate,
+            DATE_FORMAT(il.manufacture_date, '%Y-%m-%d') AS manufactureDate,
+            DATE_FORMAT(il.expiration_date, '%Y-%m-%d') AS expirationDate,
             il.quantity AS quantity,
             i.safety_stock AS safetyStock,
             COALESCE(total.total_quantity, 0) AS totalQuantity,
@@ -257,9 +257,9 @@ public interface InventoryMapper {
             im.actor_id AS actorId,
             u.name AS actorName,
             im.occurred_at AS occurredAt,
-            i.unit AS unit, il.expiration_date AS expirationDate, ip.request_no AS purchaseNo,
+            i.unit AS unit, DATE_FORMAT(il.expiration_date, '%Y-%m-%d') AS expirationDate, ip.request_no AS purchaseNo,
             COALESCE(ir.inbound_no, obr.request_no, CONCAT('실사-', st.stocktake_id)) AS refDocNo,
-            CASE im.movement_type WHEN 'INBOUND' THEN ir.note WHEN 'ADJUSTMENT' THEN st.reason ELSE NULL END AS reason
+            CASE im.movement_type WHEN 'INBOUND' THEN ir.note WHEN 'ADJUSTMENT' THEN st.reason WHEN 'OUTBOUND' THEN CASE WHEN BINARY LEFT(obr.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), obr.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1 THEN SUBSTRING(obr.usage_purpose, LOCATE(CHAR(10), obr.usage_purpose) + 1) ELSE obr.usage_purpose END ELSE NULL END AS reason
 
         FROM inventory_movements im
 

@@ -55,7 +55,7 @@ public interface InboundMapper {
             d.dept_name AS departmentName,
             s.supplier_name AS supplierName,
             p.total_amount AS totalAmount,
-            p.request_reason AS requestReason,
+            CASE WHEN BINARY LEFT(p.request_reason, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), p.request_reason) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1 THEN SUBSTRING(p.request_reason, LOCATE(CHAR(10), p.request_reason) + 1) ELSE p.request_reason END AS requestReason,
             p.requested_at AS requestedAt,
             p.approved_at AS approvedAt
         FROM purchase_requests p

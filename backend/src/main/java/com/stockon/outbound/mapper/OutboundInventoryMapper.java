@@ -16,6 +16,9 @@ public interface OutboundInventoryMapper {
             @Param("departmentId") Long departmentId
     );
 
+    @org.apache.ibatis.annotations.Select("SELECT department_id FROM items WHERE item_id = #{itemId}")
+    Long findItemDepartment(@Param("itemId") Long itemId);
+
     // 유효기간 관리 대상 품목 여부 조회
     Boolean findHasExpiration(
             @Param("itemId") Long itemId

@@ -429,14 +429,16 @@ class OutboundServiceIntegrationTest {
                 createItemRequest(otherItemId, 10)
         );
 
-        assertThrows(
-                IllegalArgumentException.class,
+        BusinessException error = assertThrows(
+                BusinessException.class,
                 () -> outboundService.createOutboundRequest(
                         departmentId,
                         requesterId,
                         request
                 )
         );
+
+        assertEquals(ErrorCode.ACCESS_DENIED, error.getErrorCode());
 
         assertEquals(0, getOutboundCount(requesterId));
 

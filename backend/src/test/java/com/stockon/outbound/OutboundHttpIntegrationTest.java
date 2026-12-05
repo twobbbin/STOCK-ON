@@ -2044,7 +2044,7 @@ class OutboundHttpIntegrationTest {
                         otherItemId
                 );
 
-        assertRejectedPost(json, 400);
+        assertRejectedPost(json, 403);
 
         assertInitialStockUnchanged();
 

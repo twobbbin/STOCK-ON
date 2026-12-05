@@ -6,8 +6,11 @@ function team(id:number):BusinessTeam { if(!teams[id]) throw new Error('알 수 
 export async function inventoryRequest<T>(path:string, method='GET', body?:unknown):Promise<T> {
  const token=sessionStorage.getItem('stockon_access_token');
  const response=await fetch(`${API_CONFIG.BASE_URL}${path}`, {method,headers:{'Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
- const data=await response.json();
- if(!response.ok) throw new Error(data.message || `API 요청 실패 (${response.status})`);
+ const raw=await response.text();
+ let data: any;
+ try { data=raw ? JSON.parse(raw) : null; } catch { data=null; }
+ if(!response.ok) throw new Error(data?.message || (response.status===409?'데이터가 변경되었거나 이미 처리되었습니다. 다시 조회해 주세요.':`API 요청 실패 (${response.status})`));
+ if(data===null) throw new Error('서버 응답 형식이 올바르지 않습니다.');
  return data as T;
 }
 type RawLot={lotId:number;itemId:number;departmentId:number;itemCode:string;itemName:string;unit:string;quantity:number;lotNumber:string;manufactureDate?:string;expirationDate?:string;receivedAt:string;version:number;expirationStatus:string};

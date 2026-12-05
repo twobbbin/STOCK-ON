@@ -50,6 +50,11 @@ public class OutboundStockService {
                                 departmentId);
 
                 if (availableItem == 0) {
+                        Long itemDepartment = outboundInventoryMapper.findItemDepartment(itemId);
+                        if (itemDepartment != null && !itemDepartment.equals(departmentId)) {
+                                throw new BusinessException(ErrorCode.ACCESS_DENIED,
+                                                "타 부서 품목은 출고 신청할 수 없습니다. itemId=" + itemId);
+                        }
                         throw new IllegalArgumentException(
                                         "해당 부서의 활성 품목이 아닙니다. itemId=" + itemId);
                 }

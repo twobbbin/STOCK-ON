@@ -387,7 +387,9 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
               </thead>
               <tbody className="divide-y divide-[#E5E9F0]">
                 {pagedLots.map((lot) => {
-                  const days = lot.expiryDate ? Math.round((Date.parse(lot.expiryDate+'T00:00:00')-new Date().setHours(0,0,0,0))/86400000) : null;
+                  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+                  const delta = lot.expiryDate ? (Date.parse(lot.expiryDate)-Date.parse(today))/86400000 : NaN;
+                  const days = Number.isFinite(delta) ? Math.round(delta) : null;
                   return (
                     <tr key={lot.id} className="hover:bg-[#F8FAFC]">
                       <td className="px-3 py-2 font-mono font-semibold text-[#1B365D] whitespace-nowrap">
