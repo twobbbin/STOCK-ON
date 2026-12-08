@@ -134,6 +134,8 @@ export const RemoteOutboundView:
   const [requests, setRequests] =
     useState<OutboundResponse[]>([]);
 
+  const [fromDate,setFromDate]=useState('');
+  const [toDate,setToDate]=useState('');
   const [search, setSearch] =
     useState('');
 
@@ -155,7 +157,7 @@ export const RemoteOutboundView:
   const [activeDoc, setActiveDoc] =
     useState<ActiveDocument>(null);
 
-  const pageSize = 10;
+  const [pageSize,setPageSize]=useState(10);
 
 
   // ====================================================
@@ -245,7 +247,7 @@ export const RemoteOutboundView:
   // 검색 조건 변경 시 첫 페이지 이동
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter]);
+  }, [search, statusFilter, fromDate, toDate]);
 
 
   // ====================================================
@@ -257,6 +259,8 @@ export const RemoteOutboundView:
     const query = search.trim().toLowerCase();
 
     return requests.filter((request) => {
+      const date = request.requestedAt.slice(0,10);
+      if ((fromDate && date < fromDate) || (toDate && date > toDate)) return false;
 
       // 전사 조회 권한이 없는 경우 부서 확인
       if (
@@ -296,6 +300,7 @@ export const RemoteOutboundView:
     requests,
     search,
     statusFilter,
+    fromDate, toDate,
     user.role,
     user.departmentId,
   ]);
@@ -733,6 +738,7 @@ export const RemoteOutboundView:
             />
           </div>
 
+          <div className="flex flex-wrap items-center gap-1 text-xs"><label>시작일 <input type="date" className="border border-slate-300 p-1" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label><label>종료일 <input type="date" className="border border-slate-300 p-1" min={fromDate || undefined} value={toDate} onChange={e=>setToDate(e.target.value)}/></label></div>
           <select
             value={statusFilter}
             onChange={(event) =>
@@ -1009,7 +1015,7 @@ export const RemoteOutboundView:
             currentPage={currentPage}
             totalItems={filteredRequests.length}
             pageSize={pageSize}
-            onPageChange={setPage}
+            onPageChange={setPage} onPageSizeChange={setPageSize}
           />
         )}
 

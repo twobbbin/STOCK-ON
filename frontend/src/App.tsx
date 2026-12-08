@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ToastContainer, ToastMessage } from './components/common/Toast';
 import { Header } from './components/layout/Header';
 import { Sidebar } from './components/layout/Sidebar';
+import { SESSION_EXPIRED_EVENT } from './services/apiClient';
 import { erpService } from './services/erpService';
 import { EmergencyDelegation, MenuKey, User } from './types/erp';
 import { ApprovalView } from './views/ApprovalView';
@@ -23,6 +24,7 @@ import { SystemAdminView } from './views/SystemAdminView';
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [restoring, setRestoring] = useState(true);
+  const [approvalTarget,setApprovalTarget] = useState<{type:'PO'|'OUTBOUND';id:string}|null>(null);
   const [activeMenu, setActiveMenu] = useState<MenuKey>('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -68,6 +70,19 @@ export default function App() {
     return () => { active = false; };
   }, [notify]);
 
+  useEffect(() => {
+    const onExpired = () => {
+      setUser(null);
+      setActiveMenu('dashboard');
+      setMobileOpen(false);
+      setPendingApprovalCount(0);
+      setToasts([]);
+      notify('error', '로그인 세션이 만료되었거나 인증이 유효하지 않습니다. 다시 로그인해 주세요.');
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+  }, [notify]);
+
   const handleDataChanged = () => {
     setRefreshTick((t) => t + 1);
   };
@@ -85,9 +100,6 @@ export default function App() {
     setActiveMenu('dashboard');
   };
 
-  const handleResetDemo = async () => {
-    notify('error', '실제 인증 모드에서는 데모 초기화를 사용할 수 없습니다.');
-  };
 
   if (restoring) return <div className="p-6 text-sm">인증 확인 중...</div>;
 
@@ -105,6 +117,7 @@ export default function App() {
 
   const currentPolicy = erpService.getUserPolicy(user.role);
   const navigate = (menu: MenuKey) => {
+    setApprovalTarget(null);
     if (currentPolicy.allowedMenus.includes(menu)) setActiveMenu(menu);
     else notify('error', '접근 권한이 없습니다.');
   };
@@ -119,7 +132,6 @@ export default function App() {
         activeDelegations={activeDelegations}
         onOpenMobileMenu={() => setMobileOpen(true)}
         onLogout={handleLogout}
-        onResetDemo={handleResetDemo}
         onNavigateHome={() => setActiveMenu('dashboard')}
       />
 
@@ -140,6 +152,7 @@ export default function App() {
             <DashboardView
               user={user}
               onNavigate={navigate}
+              onOpenApproval={(type,id)=>{if(currentPolicy.allowedMenus.includes('approvals')){setApprovalTarget({type,id});setActiveMenu('approvals');}}}
               refreshTick={refreshTick}
             />
           )}
@@ -161,6 +174,7 @@ export default function App() {
           )}
           {visibleMenu === 'approvals' && (
             <ApprovalView
+              initialTarget={approvalTarget}
               user={user}
               policy={currentPolicy}
               activeDelegations={activeDelegations}

@@ -1,29 +1,34 @@
 import React, { useEffect, useState } from 'react';
+import { ApprovalStatusBadge } from "../components/common/StatusBadge";
 import { ArrowRight } from 'lucide-react';
 import { erpService } from '../services/erpService';
-import { DashboardPayload, MenuKey, User } from '../types/erp';
+import { DashboardPayload, MenuKey, User, AdminUser, AdminDepartment, AdminAuditPage } from '../types/erp';
 
 interface DashboardViewProps {
   user: User;
   onNavigate: (menu: MenuKey) => void;
   refreshTick: number;
+  onOpenApproval: (type: 'PO' | 'OUTBOUND', id: string) => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   user,
   onNavigate,
   refreshTick,
+  onOpenApproval,
 }) => {
+  const [retry, setRetry] = useState(0);
   const [data, setData] = useState<DashboardPayload | null>(null);
+  const [showAllPending, setShowAllPending] = useState(false);
   const [hoveredMonth, setHoveredMonth] = useState<string | null>(null);
 
   const [error, setError] = useState<string | null>(null);
-  const [retry, setRetry] = useState(0);
   const policy = erpService.getUserPolicy(user.role);
   const canOpen = (menu: MenuKey) => policy.allowedMenus.includes(menu);
   const navigate = (menu: MenuKey) => { if (canOpen(menu)) onNavigate(menu); };
 
   useEffect(() => {
+    if (user.role === "SYSTEM_ADMIN") return;
     let cancelled = false;
     setData(null);
     setError(null);
@@ -32,6 +37,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       .catch((err) => { if (!cancelled) setError(err instanceof Error ? err.message : '조회에 실패했습니다.'); });
     return () => { cancelled = true; };
   }, [user, refreshTick, retry]);
+
+  if (user.role === 'SYSTEM_ADMIN') return <AdminDashboard refreshTick={refreshTick} onNavigate={onNavigate} />;
 
   if (error) return (
     <div role="alert" className="bg-white border border-[#D5DBE3] p-4 rounded-[3px] text-sm">
@@ -64,40 +71,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     data.teamDistribution.reduce((sum, t) => sum + t.value, 0)
   );
 
-  return (
-    <div className="space-y-4">
-      {/* Compact Command Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#D5DBE3]">
-        <div>
-          <h2 className="text-sm font-bold text-slate-900">물류·재고 운영 현황</h2>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            기준일 {data.referenceDate} ·{' '}
-            {user.role === 'EXECUTIVE' || user.role === 'SYSTEM_ADMIN'
-              ? '전사 재고 · 전사 결재 문서'
-              : `전사 재고 · ${user.department} 결재 문서`}
-          </p>
-        </div>
-        {policy.canCreateOrder && <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('purchaseOrders')}
-            className="px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-slate-700 rounded-[3px] hover:bg-[#F3F5F8] whitespace-nowrap"
-          >
-            발주 요청 작성
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('outbound')}
-            className="px-3 py-1.5 text-xs font-medium bg-[#1B365D] text-white rounded-[3px] hover:bg-[#142947] whitespace-nowrap"
-          >
-            출고 요청 작성
-          </button>
-        </div>}
-      </div>
-
-      {/* 4 Compact ERP KPI Cells */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-white border border-[#D5DBE3] rounded-[3px] divide-y sm:divide-y-0 sm:divide-x divide-[#D5DBE3]">
-        <button
+  const kpiCells = [
+<button
           type="button"
           onClick={() => navigate('inventory')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
@@ -112,9 +87,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <div className="mt-1 text-[11px] text-slate-600 tabular-nums">
             자산평가 {(data.totalInventoryValue / 10000).toLocaleString(undefined, { maximumFractionDigits: 0 })}만원
           </div>
-        </button>
-
-        <button
+        </button>,
+<button
           type="button"
           onClick={() => navigate('inventory')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
@@ -135,9 +109,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ? `발주 검토 필요 (${data.lowStockItems[0].sku})`
               : '안전재고 기준 충족'}
           </div>
-        </button>
-
-        <button
+        </button>,
+<button
           type="button"
           onClick={() => navigate('inventory')}
           className="text-left px-4 py-3.5 hover:bg-[#F8FAFC] transition-colors"
@@ -158,9 +131,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               ? `최단 잔여 D-${Math.max(0, data.expiringLots[0].daysLeft)} (${data.expiringLots[0].lotNo})`
               : '임박 LOT 없음'}
           </div>
-        </button>
-
-        <button
+        </button>,
+<button
           type="button"
           onClick={() => navigate('approvals')}
           disabled={!canOpen('approvals')}
@@ -177,10 +149,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {canOpen("approvals") ? "전자결재 대기함 바로가기" : "조회 전용"}
           </div>
         </button>
-      </div>
-
-      {/* Monthly Inbound/Outbound Chart & Team Breakdown */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+  ];
+  const kpis = (<div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 bg-white border border-[#D5DBE3] rounded-[3px] divide-y sm:divide-y-0 sm:divide-x divide-[#D5DBE3]">
+        {(user.role === "DEPT_MANAGER" ? [3,1,2,0] : user.role === "GENERAL_STAFF" ? [3,0,1,2] : [0,1,2,3]).map(i => <React.Fragment key={i}>{kpiCells[i]}</React.Fragment>)}
+      </div>);
+  const charts = (<div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         <div className="xl:col-span-2 bg-white border border-[#D5DBE3] rounded-[3px] p-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E5E9F0]">
             <div>
@@ -198,22 +171,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
           </div>
 
-          <div className="w-full overflow-x-auto mt-3">
-            <div className="min-w-[440px]">
-              <div className="relative h-48 flex items-end justify-between gap-4 pt-5 pb-7 px-4 border-b border-[#CBD5E1]">
+          <div className="w-full mt-3 pt-4 pb-6 pl-9">
+            <div className="min-w-0">
+              <div className="relative h-48 flex items-end justify-between gap-1 sm:gap-4 border-b border-[#CBD5E1]">
                 {[0, 0.25, 0.5, 0.75, 1].map((ratio) => (
                   <div
                     key={ratio}
                     style={{ bottom: `${ratio * 100}%` }}
                     className="absolute left-0 right-0 border-t border-dashed border-[#E5E9F0] pointer-events-none"
                   >
-                    <span className="absolute -top-2.5 left-0 text-[10px] font-mono tabular-nums text-slate-400 bg-white pr-1">
+                    <span className="absolute -top-2.5 right-full mr-1 text-[10px] font-mono tabular-nums text-slate-400 bg-white pr-1">
                       {Math.round(chartCeiling * ratio)}
                     </span>
                   </div>
                 ))}
 
-                {data.monthlyStats.map((stat) => {
+                {data.monthlyStats.map((stat, index) => {
                   const inHeightPct = Math.round((stat.inboundQty / chartCeiling) * 100);
                   const outHeightPct = Math.round((stat.outboundQty / chartCeiling) * 100);
                   const isHovered = hoveredMonth === stat.month;
@@ -223,22 +196,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       key={stat.month}
                       onMouseEnter={() => setHoveredMonth(stat.month)}
                       onMouseLeave={() => setHoveredMonth(null)}
-                      className="relative flex-1 flex flex-col items-center h-full justify-end z-10"
+                      className="relative min-w-0 flex-1 flex flex-col items-center h-full justify-end"
                     >
                       {isHovered && (
-                        <div className="absolute -top-2 z-20 px-2 py-1 rounded-[2px] bg-[#1B365D] text-white text-[11px] font-mono tabular-nums whitespace-nowrap">
-                          {stat.month} · 입고 {stat.inboundQty} / 출고 {stat.outboundQty}
+                        <div className={`pointer-events-none absolute top-1 z-20 px-2 py-1 rounded-[2px] bg-[#1B365D] text-white text-[11px] font-mono tabular-nums whitespace-nowrap ${index < 2 ? "left-0" : index >= data.monthlyStats.length - 2 ? "right-0" : "left-1/2 -translate-x-1/2"}`}>
+                          <div className="font-semibold">{stat.month}</div>
+                          <div>입고 {stat.inboundQty.toLocaleString()}</div>
+                          <div>출고 {stat.outboundQty.toLocaleString()}</div>
                         </div>
                       )}
                       <div className="flex items-end gap-1 h-full w-full justify-center">
                         <div
                           style={{ height: `${stat.inboundQty === 0 ? 0 : inHeightPct}%` }}
-                          className="w-5 sm:w-6 bg-[#1B365D] hover:bg-[#142947]"
+                          className="w-[40%] max-w-6 bg-[#1B365D] hover:bg-[#142947]"
                           title={`입고 ${stat.inboundQty}`}
                         />
                         <div
                           style={{ height: `${stat.outboundQty === 0 ? 0 : outHeightPct}%` }}
-                          className="w-5 sm:w-6 bg-[#6B8BB8] hover:bg-[#5374A3]"
+                          className="w-[40%] max-w-6 bg-[#6B8BB8] hover:bg-[#5374A3]"
                           title={`출고 ${stat.outboundQty}`}
                         />
                       </div>
@@ -310,10 +285,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </span>
           </div>
         </div>
-      </div>
-
-      {/* Actionable Tables */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      </div>);
+  const alerts = (<div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="bg-white border border-[#D5DBE3] rounded-[3px] overflow-hidden">
           <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#D5DBE3] flex items-center justify-between">
             <h3 className="text-xs font-bold text-slate-900">안전재고 부족 품목</h3>
@@ -360,7 +333,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {s.safetyStock} {s.unit}
                       </td>
                       <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold text-[#92400E] whitespace-nowrap">
-                        -{s.safetyStock - s.totalQty}
+                        {Math.max(0,s.safetyStock - s.totalQty)}
                       </td>
                     </tr>
                   ))
@@ -425,18 +398,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </table>
           </div>
         </div>
-      </div>
-
-      {/* Pending Approvals Grid */}
-      <div className="bg-white border border-[#D5DBE3] rounded-[3px] overflow-hidden">
+      </div>);
+  const pending = (<div className="bg-white border border-[#D5DBE3] rounded-[3px] overflow-hidden">
         <div className="px-3.5 py-2.5 bg-[#F8FAFC] border-b border-[#D5DBE3] flex items-center justify-between">
-          <h3 className="text-xs font-bold text-slate-900">결재 대기 문서 목록</h3>
+          <h3 className="text-xs font-bold text-slate-900">결재 대기 현황</h3>
+          {data.pendingApprovalDocs.length > 5 && <button type="button" className="text-xs text-[#1B365D] underline" onClick={()=>setShowAllPending(v=>!v)}>{showAllPending?'접기':'더보기'}</button>}
           {canOpen('approvals') && (<button
             type="button"
             onClick={() => navigate('approvals')}
             className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1B365D] hover:underline whitespace-nowrap"
           >
-            <span>전자결재 처리</span>
+            <span>전자결재</span>
             <ArrowRight className="w-3 h-3" />
           </button>)}
         </div>
@@ -444,13 +416,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <table className="w-full text-xs">
             <thead className="bg-[#F4F6F9] border-b border-[#CBD5E1] text-[11px] text-slate-600">
               <tr>
-                <th className="text-left font-semibold px-3 py-2">문서구분</th>
+                <th className="text-left font-semibold px-3 py-2">문서 유형</th>
                 <th className="text-left font-semibold px-3 py-2">문서번호</th>
                 <th className="text-left font-semibold px-3 py-2">사업팀</th>
                 <th className="text-left font-semibold px-3 py-2">요청 내역</th>
                 <th className="text-left font-semibold px-3 py-2">기안자</th>
-                <th className="text-left font-semibold px-3 py-2">상신일</th>
-                <th className="text-left font-semibold px-3 py-2">결재상태</th>
+                <th className="text-left font-semibold px-3 py-2">기안일</th>
+                <th className="text-left font-semibold px-3 py-2">결재 상태</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E5E9F0]">
@@ -461,10 +433,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                data.pendingApprovalDocs.map((doc) => (
+                (showAllPending ? data.pendingApprovalDocs : data.pendingApprovalDocs.slice(0,5)).map((doc) => (
                   <tr
                     key={`${doc.docType}-${doc.id}`}
-                    onClick={() => navigate('approvals')}
+                    onClick={() => { if (canOpen('approvals')) onOpenApproval(doc.docType, String(doc.id)); }}
                     className={canOpen("approvals") ? "hover:bg-[#EDF3FA]/60 cursor-pointer" : ""}
                   >
                     <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
@@ -479,16 +451,73 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <td className="px-3 py-2 font-mono tabular-nums text-slate-500 whitespace-nowrap">
                       {doc.requestDate.replace("T", " ").slice(0, 16)}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      <span className="px-2 py-0.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-[3px]">결재대기</span>
-                    </td>
+                    <td className="px-3 py-2"><ApprovalStatusBadge status={doc.status} textOnly /></td>
                   </tr>
                 ))
               )}
             </tbody>
           </table>
         </div>
+      </div>);
+  return (
+    <div className="space-y-4">
+      {/* Compact Command Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#D5DBE3]">
+        <div>
+          <h2 className="text-sm font-bold text-slate-900">물류·재고 운영 현황</h2>
+          <p className="text-[11px] text-slate-500 mt-0.5">
+            기준일 {data.referenceDate} ·{' '}
+            {user.role === 'EXECUTIVE'
+              ? '전사 재고 · 전사 결재 문서'
+              : `전사 재고 · ${user.department} 결재 문서`}
+          </p>
+        </div>
+        {policy.canCreateOrder && <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('purchaseOrders')}
+            className="px-3 py-1.5 text-xs font-medium bg-white border border-[#CBD5E1] text-slate-700 rounded-[3px] hover:bg-[#F3F5F8] whitespace-nowrap"
+          >
+            발주 요청 작성
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('outbound')}
+            className="px-3 py-1.5 text-xs font-medium bg-[#1B365D] text-white rounded-[3px] hover:bg-[#142947] whitespace-nowrap"
+          >
+            출고 요청 작성
+          </button>
+        </div>}
       </div>
+
+      {user.role === 'EXECUTIVE' ? <>{kpis}{charts}{pending}{alerts}</> : <>{kpis}{pending}{alerts}{charts}</>}
     </div>
   );
 };
+
+function AdminDashboard({refreshTick,onNavigate}: {refreshTick:number; onNavigate:(menu:MenuKey)=>void}) {
+  const [retry,setRetry] = useState(0);
+  const [data,setData] = useState<{users:AdminUser[]; departments:AdminDepartment[]; audits:AdminAuditPage}|null>(null);
+  const [error,setError] = useState(false);
+  useEffect(()=>{
+    let active=true;
+    setData(null); setError(false);
+    Promise.all([erpService.adminUsers(),erpService.adminDepartments(),erpService.adminAudits(new URLSearchParams({page:'0',size:'5'}))])
+      .then(([u,d,a])=>{if(active)setData({users:u.data,departments:d.data,audits:a.data});})
+      .catch(()=>{if(active)setError(true);});
+    return ()=>{active=false;};
+  },[refreshTick,retry]);
+  if(error) return <div role="alert" className="p-4 bg-white border">시스템 현황을 조회하지 못했습니다. <button className="underline" onClick={()=>setRetry(n=>n+1)}>다시 시도</button></div>;
+  if(!data) return <div className="p-4 bg-white border">조회 중...</div>;
+  const active=data.users.filter(u=>u.isActive).length;
+  const roles=[['ROLE_STAFF','일반사원'],['ROLE_MANAGER','부서관리자'],['ROLE_DIRECTOR','총괄'],['ROLE_SYS_ADMIN','시스템관리자']];
+  const roleRows=roles.map(([key,label])=>({label,count:data.users.filter(u=>u.role===key).length}));
+  const deptRows=[...data.departments.map(d=>({label:d.deptName,count:data.users.filter(u=>u.departmentId===d.departmentId).length})),{label:'부서 미소속',count:data.users.filter(u=>u.departmentId===null).length}];
+  const panel='bg-white border border-[#D5DBE3] rounded-[3px] p-4';
+  return <div className="space-y-4">
+    <div className="flex justify-between items-center pb-3 border-b border-[#D5DBE3]"><h2 className="text-sm font-bold">시스템 운영 현황</h2><button className="text-xs text-[#1B365D] underline" onClick={()=>onNavigate('system')}>시스템 관리</button></div>
+    <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">{[['전체 계정',data.users.length],['활성 계정',active],['비활성 계정',data.users.length-active],['운영 부서',data.departments.filter(d=>d.isActive).length]].map(([label,value])=><div key={label} className={panel}><div className="text-xs text-slate-500">{label}</div><div className="mt-2 text-xl font-bold tabular-nums">{value}</div></div>)}</div>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">{[{title:'권한별 계정 현황',rows:roleRows},{title:'부서별 계정 현황',rows:deptRows}].map(({title,rows})=><section key={title} className={panel}><h3 className="text-sm font-bold mb-4">{title}</h3>{rows.map(({label,count})=><div key={label} className="mb-3"><div className="flex justify-between text-xs mb-1"><span>{label}</span><span>{count}명</span></div><div className="h-2 bg-slate-100"><div className="h-2 bg-[#385477]" style={{width:`${count/Math.max(1,data.users.length)*100}%`}}/></div></div>)}</section>)}</div>
+    <section className={panel}><div className="flex justify-between mb-3"><h3 className="text-sm font-bold">최근 감사 로그</h3><button className="text-xs underline" onClick={()=>onNavigate('system')}>시스템 관리</button></div><div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead className="bg-slate-50"><tr>{['발생일시','수행자','작업','상세 내역'].map(h=><th key={h} className="p-2">{h}</th>)}</tr></thead><tbody>{data.audits.content.map(a=><tr key={a.logId} className="border-b border-slate-100"><td className="p-2 whitespace-nowrap">{a.createdAt?.replace('T',' ').slice(0,19)}</td><td className="p-2">{a.actorName??(a.actorId===null?'미인증':`#${a.actorId}`)}</td><td className="p-2">{a.actionType}</td><td className="p-2 break-words">{a.detail??'—'}</td></tr>)}{!data.audits.content.length&&<tr><td colSpan={4} className="p-4 text-center text-slate-500">감사 로그가 없습니다.</td></tr>}</tbody></table></div></section>
+  </div>;
+}

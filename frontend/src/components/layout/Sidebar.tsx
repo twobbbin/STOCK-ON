@@ -16,17 +16,17 @@ import { EmergencyDelegation, MenuKey, RolePermissionPolicy, User } from '../../
 export interface NavMenuItem {
   key: MenuKey;
   label: string;
-  section: '업무 현황' | '기준 정보' | '구매·결재' | '물류·재고' | '관리자';
+  section: '업무 현황' | '기준 정보' | '발주·출고' | '물류·재고' | '관리자';
   icon: React.FC<{ className?: string }>;
 }
 
 export const NAV_ITEMS: NavMenuItem[] = [
   { key: 'dashboard', label: '대시보드', section: '업무 현황', icon: LayoutDashboard },
   { key: 'items', label: '품목·거래처 관리', section: '기준 정보', icon: Package },
-  { key: 'purchaseOrders', label: '발주 관리', section: '구매·결재', icon: ClipboardList },
-  { key: 'approvals', label: '전자결재', section: '구매·결재', icon: FileCheck2 },
+  { key: 'purchaseOrders', label: '발주 관리', section: '발주·출고', icon: ClipboardList },
+  { key: 'outbound', label: '출고 관리', section: '발주·출고', icon: ArrowUpFromLine },
+  { key: 'approvals', label: '전자결재', section: '발주·출고', icon: FileCheck2 },
   { key: 'inbound', label: '입고 관리', section: '물류·재고', icon: ArrowDownToLine },
-  { key: 'outbound', label: '출고 관리', section: '물류·재고', icon: ArrowUpFromLine },
   { key: 'inventory', label: '재고·LOT 관리', section: '물류·재고', icon: Boxes },
   { key: 'history', label: '입출고 이력', section: '물류·재고', icon: History },
   { key: 'system', label: '시스템 관리', section: '관리자', icon: Settings },
@@ -63,7 +63,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const sections: NavMenuItem['section'][] = [
     '업무 현황',
     '기준 정보',
-    '구매·결재',
+    '발주·출고',
     '물류·재고',
     '관리자',
   ];
@@ -72,7 +72,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <div className="flex flex-col h-full w-[224px] bg-white text-slate-800 select-none">
       {/* Mobile Header inside drawer */}
       <div className="lg:hidden h-12 px-4 flex items-center justify-between border-b border-[#D5DBE3] bg-[#1B365D] text-white shrink-0">
-        <span className="text-sm font-bold tracking-tight">STOCK:ON ERP</span>
+        <span className="text-sm font-bold tracking-tight">STOCK:ON 시스템</span>
         <button
           type="button"
           onClick={onCloseMobile}
@@ -118,7 +118,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             isActive ? 'text-[#1B365D]' : 'text-slate-400'
                           }`}
                         />
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate">{item.key === 'items' && !policy.canManageItems ? '품목·거래처 조회' : item.label}</span>
                       </span>
 
                       {item.key === 'approvals' && pendingApprovalCount > 0 && (
@@ -142,7 +142,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </nav>
 
       {/* Bottom Account Context */}
-      <div className="px-3.5 py-3 border-t border-[#D5DBE3] bg-[#F8FAFC] shrink-0 text-[11px]">
+      <div className="md:hidden px-3.5 py-3 border-t border-[#D5DBE3] bg-[#F8FAFC] shrink-0 text-[11px]">
         <div className="font-semibold text-slate-900 truncate">
           {user.name} {user.position}
         </div>

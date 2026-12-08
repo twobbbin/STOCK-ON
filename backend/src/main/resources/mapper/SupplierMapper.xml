@@ -68,4 +68,13 @@
         WHERE supplier_id = #{supplierId}
     </update>
 
+    <select id="findItems" resultType="com.stockon.supplier.dto.SupplierDto$ItemResponse">
+        SELECT i.item_id, i.item_code, i.item_name, i.department_id, d.dept_name AS department_name,
+               i.unit, i.unit_price, i.is_active AS isActive
+        FROM supplier_items si JOIN items i ON i.item_id=si.item_id
+        JOIN departments d ON d.department_id=i.department_id
+        WHERE si.supplier_id=#{supplierId} ORDER BY i.item_code
+    </select>
+    <insert id="insertItem">INSERT INTO supplier_items(supplier_id,item_id) VALUES(#{supplierId},#{itemId})</insert>
+    <delete id="deleteItem">DELETE FROM supplier_items WHERE supplier_id=#{supplierId} AND item_id=#{itemId}</delete>
 </mapper>

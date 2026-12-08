@@ -5,7 +5,11 @@ type RawItem = {item_id:number;item_code:string;item_name:string;department_id:n
 type RawSupplier = Pick<Supplier,'id'|'code'|'name'|'contactName'|'contactPhone'|'status'>;
 function supplier(s: RawSupplier): Supplier { return {...s,id:String(s.id),contactName:s.contactName??'',contactPhone:s.contactPhone??'',businessNo:'',email:'',address:'',leadTimeDays:0,category:'생활용품사업팀'}; }
 function id(v:string) { const n=Number(v); if(!Number.isSafeInteger(n)||n<=0) throw new Error('유효하지 않은 ID입니다.'); return n; }
+export type SupplierItem = {itemId:number;itemCode:string;itemName:string;departmentId:number;departmentName:string;unit:string;unitPrice:number;isActive:boolean};
 export const abdService = {
+ getSupplierItems(v:string){return remoteHttpRequest<SupplierItem[]>(`/suppliers/${id(v)}/items`);},
+ registerSupplierItems(v:string, ids:string[]){return remoteHttpRequest<void>(`/suppliers/${id(v)}/items`,{method:'POST',body:JSON.stringify({itemIds:ids.map(id)})});},
+ removeSupplierItem(v:string,itemId:string){return remoteHttpRequest<void>(`/suppliers/${id(v)}/items/${id(itemId)}`,{method:'DELETE'});},
  async getItems() {
   const r=await authenticatedFetch('/items');
   if(!r.ok) throw new Error(`품목 조회 실패 (${r.status})`);

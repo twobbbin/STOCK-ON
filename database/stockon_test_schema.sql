@@ -275,6 +275,15 @@ INSERT INTO departments (dept_code,dept_name) VALUES
  ('COSMETIC','화장품사업팀'),
  ('HEALTH','건강식품사업팀');
 
+CREATE TABLE supplier_items (
+ supplier_id BIGINT NOT NULL,
+ item_id BIGINT NOT NULL,
+ created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ PRIMARY KEY (supplier_id,item_id),
+ CONSTRAINT fk_supplier_items_supplier FOREIGN KEY (supplier_id) REFERENCES suppliers(supplier_id) ON DELETE RESTRICT,
+ CONSTRAINT fk_supplier_items_item FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- 생성 결과 확인
 SHOW TABLES;
 SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE';

@@ -9,6 +9,8 @@ import java.util.List;
 @EqualsAndHashCode(callSuper = true)
 public class OutboundDetailResponse extends OutboundResponse {
 
+    private java.time.LocalDateTime approvalActedAt;
+    private String approvalComment;
     private List<ItemDetail> items;
 
     @Data

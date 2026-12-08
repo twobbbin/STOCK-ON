@@ -1,70 +1,25 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
-
+import React, { useEffect } from 'react';
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 interface PaginationProps {
-  currentPage: number;
-  totalItems: number;
-  pageSize: number;
-  onPageChange: (page: number) => void;
+ currentPage:number; totalItems:number; pageSize:number;
+ onPageChange:(page:number)=>void; onPageSizeChange?:(size:number)=>void;
 }
-
-export const Pagination: React.FC<PaginationProps> = ({
-  currentPage,
-  totalItems,
-  pageSize,
-  onPageChange,
-}) => {
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const startIdx = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1;
-  const endIdx = Math.min(currentPage * pageSize, totalItems);
-
-  const pages: number[] = [];
-  for (let i = 1; i <= totalPages; i++) {
-    pages.push(i);
-  }
-
-  return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 border-t border-[#D5DBE3] bg-[#F8FAFC] text-[11px] text-slate-600">
-      <div className="tabular-nums">
-        총 <span className="font-semibold text-slate-900">{totalItems}</span>건 ({startIdx}–{endIdx})
-      </div>
-
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onPageChange(Math.max(1, currentPage - 1))}
-          disabled={currentPage <= 1}
-          aria-label="이전 페이지"
-          className="inline-flex items-center justify-center w-7 h-7 rounded-[3px] border border-[#CBD5E1] bg-white text-slate-600 hover:bg-[#F3F5F8] disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <ChevronLeft className="w-3.5 h-3.5" />
-        </button>
-
-        {pages.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => onPageChange(p)}
-            className={`inline-flex items-center justify-center min-w-7 h-7 px-2 rounded-[3px] border text-[11px] font-medium tabular-nums ${
-              p === currentPage
-                ? 'bg-[#1B365D] text-white border-[#1B365D]'
-                : 'bg-white text-slate-700 border-[#CBD5E1] hover:bg-[#F3F5F8]'
-            }`}
-          >
-            {p}
-          </button>
-        ))}
-
-        <button
-          type="button"
-          onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
-          disabled={currentPage >= totalPages}
-          aria-label="다음 페이지"
-          className="inline-flex items-center justify-center w-7 h-7 rounded-[3px] border border-[#CBD5E1] bg-white text-slate-600 hover:bg-[#F3F5F8] disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <ChevronRight className="w-3.5 h-3.5" />
-        </button>
-      </div>
-    </div>
-  );
+export const Pagination:React.FC<PaginationProps>=({currentPage,totalItems,pageSize,onPageChange,onPageSizeChange})=>{
+ const totalPages=Math.max(1,Math.ceil(totalItems/pageSize));
+ const page=Math.max(1,Math.min(currentPage,totalPages));
+ useEffect(()=>{if(currentPage!==page)onPageChange(page);},[currentPage,page,onPageChange]);
+ const start=Math.max(1,Math.min(page-2,totalPages-4));
+ const pages=Array.from({length:Math.min(5,totalPages)},(_,i)=>start+i);
+ const btn='inline-flex items-center justify-center min-w-7 h-7 px-1.5 border border-[#CBD5E1] rounded-[3px] bg-white disabled:opacity-40 disabled:cursor-not-allowed';
+ return <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-t border-[#D5DBE3] bg-[#F8FAFC] text-[11px] text-slate-600">
+ <span className="tabular-nums">총 {totalItems.toLocaleString()}건 ({totalItems?(page-1)*pageSize+1:0}–{Math.min(page*pageSize,totalItems)})</span>
+ <nav aria-label="페이지 이동" className="flex flex-wrap items-center gap-1">
+ <button type="button" className={btn} disabled={page===1} onClick={()=>onPageChange(1)} aria-label="첫 페이지"><ChevronsLeft size={14}/></button>
+ <button type="button" className={btn} disabled={page===1} onClick={()=>onPageChange(page-1)} aria-label="이전 페이지"><ChevronLeft size={14}/></button>
+ {pages.map(p=><button type="button" key={p} aria-current={p===page?'page':undefined} className={btn+(p===page?' !bg-[#1B365D] !text-white':'')} onClick={()=>onPageChange(p)}>{p}</button>)}
+ <button type="button" className={btn} disabled={page===totalPages} onClick={()=>onPageChange(page+1)} aria-label="다음 페이지"><ChevronRight size={14}/></button>
+ <button type="button" className={btn} disabled={page===totalPages} onClick={()=>onPageChange(totalPages)} aria-label="마지막 페이지"><ChevronsRight size={14}/></button>
+ <span className="ml-1">{page}/{totalPages}</span></nav>
+ {onPageSizeChange&&<label>표시 건수 <select aria-label="페이지당 표시 건수" className="border border-[#CBD5E1] bg-white p-1" value={pageSize} onChange={e=>{onPageChange(1);onPageSizeChange(Number(e.target.value));}}>{[10,20,50].map(n=><option key={n} value={n}>{n}건</option>)}</select></label>}
+ </div>;
 };

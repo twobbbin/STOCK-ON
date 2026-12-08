@@ -29,6 +29,9 @@
         <result property="cancelledAt" column="cancelled_at"/>
         <result property="itemCount" column="item_count"/>
 
+        <result property="approvalActedAt" column="approval_acted_at"/>
+        <result property="approvalComment" column="approval_comment"/>
+
         <collection property="items"
                     ofType="com.stockon.outbound.dto.OutboundDetailResponse$ItemDetail"
                     notNullColumn="or_item_id">
@@ -238,6 +241,8 @@
         SELECT
             <include refid="outboundColumns"/>,
 
+            ah.acted_at AS approval_acted_at,
+            ah.comment AS approval_comment,
             ori.or_item_id,
             ori.item_id,
             i.item_code AS sku,
@@ -251,6 +256,8 @@
             old.deducted_qty
 
         <include refid="outboundJoins"/>
+
+        LEFT JOIN approval_histories ah ON ah.outbound_id = o.outbound_id
 
         LEFT JOIN outbound_request_items ori
             ON o.outbound_id = ori.outbound_id

@@ -43,4 +43,18 @@ public class SupplierDto {
         private String contactPhone;
         private String status;
     }
+    @Getter @Setter
+    public static class ItemRegistration {
+        @jakarta.validation.constraints.NotEmpty
+        private java.util.List<@jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Positive Long> itemIds;
+    }
+    @Getter @Setter
+    public static class ItemResponse {
+        private Long itemId;
+        private String itemCode, itemName, departmentName, unit;
+        private Long departmentId;
+        private java.math.BigDecimal unitPrice;
+        private Boolean isActive;
+    }
+
 }

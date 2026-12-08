@@ -27,13 +27,35 @@ export const API_ENDPOINTS = {
 } as const;
 
 // Shared transport; response contracts remain owned by each domain.
-export function authenticatedFetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
+export const SESSION_EXPIRED_EVENT = 'stockon:session-expired';
+
+export function getSessionExpiry(token = sessionStorage.getItem('stockon_access_token')): number | null {
+  try {
+    if (!token) return null;
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const exp = JSON.parse(atob(payload)).exp;
+    return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
+  } catch { return null; }
+}
+
+export function expireSession(token: string) {
+  if (sessionStorage.getItem('stockon_access_token') !== token) return;
+  sessionStorage.removeItem('stockon_access_token');
+  sessionStorage.removeItem(API_CONFIG.SESSION_KEY);
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+}
+
+export async function authenticatedFetch(endpoint: string, options: RequestInit = {}): Promise<Response> {
   const token = sessionStorage.getItem('stockon_access_token');
   const headers = new Headers(options.headers);
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
-  return fetch(`${API_CONFIG.BASE_URL}${endpoint}`, { ...options, headers });
+  const response = await fetch(`${API_CONFIG.BASE_URL}${endpoint}`, { ...options, headers });
+  if (response.status === 401 && token && endpoint !== API_ENDPOINTS.AUTH_LOGIN && headers.get('Authorization') === `Bearer ${token}`) {
+    expireSession(token);
+  }
+  return response;
 }
 
 export async function remoteHttpRequest<T>(

@@ -59,4 +59,24 @@ public class SupplierController {
         supplierService.deactivateSupplier(userDetails != null ? userDetails.getUserId() : null, supplierId);
         return ResponseEntity.ok(ApiResponse.success("거래처가 비활성화되었습니다.", null));
     }
+    @PreAuthorize("hasAnyRole('STAFF','MANAGER','DIRECTOR')")
+    @GetMapping("/{supplierId}/items")
+    public ResponseEntity<ApiResponse<List<SupplierDto.ItemResponse>>> getItems(@PathVariable Long supplierId) {
+        return ResponseEntity.ok(ApiResponse.success(supplierService.getItems(supplierId)));
+    }
+    @PreAuthorize("hasRole('MANAGER')")
+    @PostMapping("/{supplierId}/items")
+    public ResponseEntity<ApiResponse<Void>> registerItems(@AuthenticationPrincipal CustomUserDetails user,
+            @PathVariable Long supplierId, @Valid @RequestBody SupplierDto.ItemRegistration req) {
+        supplierService.registerItems(user.getUserId(),supplierId,req);
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("취급 품목이 등록되었습니다.",null));
+    }
+    @PreAuthorize("hasRole('MANAGER')")
+    @DeleteMapping("/{supplierId}/items/{itemId}")
+    public ResponseEntity<ApiResponse<Void>> removeItem(@AuthenticationPrincipal CustomUserDetails user,
+            @PathVariable Long supplierId,@PathVariable Long itemId) {
+        supplierService.removeItem(user.getUserId(),supplierId,itemId);
+        return ResponseEntity.ok(ApiResponse.success("취급 품목이 삭제되었습니다.",null));
+    }
+
 }

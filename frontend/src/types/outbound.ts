@@ -92,6 +92,8 @@ export interface OutboundItemDetailResponse {
 export interface OutboundDetailResponse
   extends OutboundResponse {
 
+  approvalActedAt?: string | null;
+  approvalComment?: string | null;
   items: OutboundItemDetailResponse[];
 }
 

@@ -1,6 +1,7 @@
 import React from 'react';
-import { LogOut, Menu, RotateCcw } from 'lucide-react';
+import { LogOut, Menu } from 'lucide-react';
 import { EmergencyDelegation, MenuKey, RolePermissionPolicy, User } from '../../types/erp';
+import { SessionTimer } from './SessionTimer';
 import { NAV_ITEMS } from './Sidebar';
 
 interface HeaderProps {
@@ -10,7 +11,6 @@ interface HeaderProps {
   activeDelegations: EmergencyDelegation[];
   onOpenMobileMenu: () => void;
   onLogout: () => void;
-  onResetDemo: () => void;
   onNavigateHome: () => void;
 }
 
@@ -21,7 +21,6 @@ export const Header: React.FC<HeaderProps> = ({
   activeDelegations,
   onOpenMobileMenu,
   onLogout,
-  onResetDemo,
   onNavigateHome,
 }) => {
   const currentNav = NAV_ITEMS.find((n) => n.key === activeMenu);
@@ -68,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="hidden sm:flex items-center gap-1.5 text-xs min-w-0">
           <span className="text-slate-300 whitespace-nowrap">{currentNav?.section || '업무'}</span>
           <span className="text-slate-400">/</span>
-          <h1 className="font-semibold text-white truncate">{currentNav?.label || '대시보드'}</h1>
+          <h1 className="font-semibold text-white truncate">{activeMenu === 'items' && !policy.canManageItems ? '품목·거래처 조회' : currentNav?.label || '대시보드'}</h1>
         </div>
       </div>
 
@@ -87,15 +86,7 @@ export const Header: React.FC<HeaderProps> = ({
           <span className="text-slate-200">{policy.roleLabel}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={onResetDemo}
-          title="초기 샘플 데이터로 복원"
-          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-100 border border-white/25 rounded-[3px] hover:bg-white/10 whitespace-nowrap shrink-0"
-        >
-          <RotateCcw className="w-3 h-3" />
-          <span className="hidden sm:inline">초기화</span>
-        </button>
+        <SessionTimer />
 
         <button
           type="button"

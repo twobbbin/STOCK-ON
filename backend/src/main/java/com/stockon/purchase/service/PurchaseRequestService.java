@@ -161,6 +161,9 @@ public class PurchaseRequestService {
             totalAmount = totalAmount.add(itemInfo.getUnitPrice().multiply(BigDecimal.valueOf(lineReq.getOrderedQty())));
         }
 
+        if (seenItemIds.isEmpty() || purchaseRequestMapper.lockSupplierItems(req.getSupplierId(), seenItemIds).size() != seenItemIds.size()) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "공급처에 등록되지 않은 취급 품목이 포함되어 있습니다.");
+        }
         if (totalAmount.compareTo(new BigDecimal("9999999999999.99")) > 0) {
             throw new BusinessException(ErrorCode.INVALID_INPUT, "발주 금액이 저장 한도를 초과합니다.");
         }

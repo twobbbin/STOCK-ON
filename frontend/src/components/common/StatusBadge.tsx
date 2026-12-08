@@ -31,9 +31,9 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({
   );
 };
 
-export const ApprovalStatusBadge: React.FC<{ status: ApprovalStatus; textOnly?: boolean }> = ({ status, textOnly = false }) => {
+export const ApprovalStatusBadge: React.FC<{ status: ApprovalStatus; textOnly?: boolean; purchase?: boolean }> = ({ status, textOnly = false, purchase = false }) => {
   const config = {
-    PENDING: { label: '결재대기', Icon: Clock, tone: 'text-slate-600' },
+    PENDING: { label: '결재 대기', Icon: Clock, tone: 'text-slate-600' },
     PENDING_MANAGER: { label: '1차 결재대기', Icon: Clock, tone: 'text-slate-600' },
     PENDING_EXECUTIVE: { label: '최종 결재대기', Icon: Clock, tone: 'text-slate-600' },
     APPROVED: { label: '승인', Icon: CheckCircle, tone: 'text-green-800' },
@@ -43,7 +43,7 @@ export const ApprovalStatusBadge: React.FC<{ status: ApprovalStatus; textOnly?: 
     CANCELLED: { label: '취소', Icon: MinusCircle, tone: 'text-slate-500' },
   } satisfies Record<ApprovalStatus, { label: string; Icon: typeof Clock; tone: string }>;
   const { label, Icon, tone } = config[status];
-  return <span className={`inline-flex items-center gap-1.5 text-xs whitespace-nowrap ${tone}`}>{!textOnly && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}{label}</span>;
+  return <span className={`inline-flex items-center gap-1.5 text-xs whitespace-nowrap ${tone}`}>{!textOnly && <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}{purchase && status === 'APPROVED' ? '입고 대기' : purchase && status === 'COMPLETED' ? '입고 완료' : label}</span>;
 };
 
 export const LotStatusBadge: React.FC<{ status: InventoryLot['status'] }> = ({ status }) => {
@@ -61,8 +61,8 @@ export const HistoryTypeBadge: React.FC<{ type: HistoryType }> = ({ type }) => {
   const config: Record<HistoryType, { label: string; variant: BadgeVariant }> = {
     INBOUND: { label: '입고', variant: 'blue' },
     OUTBOUND: { label: '출고', variant: 'navy' },
-    ADJUSTMENT: { label: '실사보정', variant: 'amber' },
+    ADJUSTMENT: { label: '재고 조정', variant: 'amber' },
   };
   const { label, variant } = config[type];
-  return <StatusBadge label={label} variant={variant} />;
+  return <span className={`text-xs font-medium whitespace-nowrap ${variant === "amber" ? "text-[#92400E]" : variant === "blue" ? "text-[#1B365D]" : "text-slate-700"}`}>{label}</span>;
 };

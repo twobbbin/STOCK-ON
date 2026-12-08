@@ -13,4 +13,8 @@ public interface SupplierMapper {
     void insert(SupplierDto.Response entity);
     int update(@Param("supplierId") Long supplierId, @Param("entity") SupplierDto.Response entity);
     int deactivate(@Param("supplierId") Long supplierId);
+    List<SupplierDto.ItemResponse> findItems(@Param("supplierId") Long supplierId);
+    int insertItem(@Param("supplierId") Long supplierId, @Param("itemId") Long itemId);
+    int deleteItem(@Param("supplierId") Long supplierId, @Param("itemId") Long itemId);
+
 }

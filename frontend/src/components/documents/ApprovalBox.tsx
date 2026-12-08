@@ -7,6 +7,7 @@ interface ApprovalBoxProps {
   status?: ApprovalStatus;
   approvalHistory?: ApprovalHistoryEntry[];
   isDraft?: boolean;
+  emergency?: boolean;
 }
 
 export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
@@ -15,6 +16,7 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
   status,
   approvalHistory = [],
   isDraft = false,
+  emergency = false,
 }) => {
   const decisionHistory = approvalHistory.filter(
     (h) =>
@@ -83,7 +85,7 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
             isDraft ? '작성중' : '상신',
             isDraft ? 'muted' : 'navy'
           )}
-          {renderStampCell('결재', decision?.approverName ?? '', decision?.timestamp.slice(5,10) ?? '', decision ? (decision.action === 'REJECTED' ? '반려' : '승인') : status === 'CANCELLED' ? '취소' : '대기', decision ? (decision.action === 'REJECTED' ? 'red' : 'green') : 'muted')}
+          {renderStampCell(emergency ? '대결' : '결재', decision?.approverName ?? '', decision?.timestamp.slice(5,10) ?? '', decision ? (decision.action === 'REJECTED' ? '반려' : '승인') : status === 'CANCELLED' ? '취소' : '대기', decision ? (decision.action === 'REJECTED' ? 'red' : 'green') : 'muted')}
         </tr>
       </tbody>
     </table>

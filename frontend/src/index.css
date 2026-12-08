@@ -21,3 +21,14 @@
     display: none !important;
   }
 }
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body:has(.stockon-paper) { background: white !important; }
+  body:has(.stockon-paper) main { padding: 0 !important; max-width: none !important; }
+  .stockon-paper { width: 100% !important; max-width: none !important; min-height: 0 !important; box-shadow: none !important; border: 0 !important; padding: 0 !important; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .stockon-paper thead { display: table-header-group; }
+  .stockon-paper tr { break-inside: avoid; }
+  .stockon-paper tfoot { display: table-row-group; }
+  body:has(.stockon-paper) .overflow-x-auto { overflow: visible !important; }
+}

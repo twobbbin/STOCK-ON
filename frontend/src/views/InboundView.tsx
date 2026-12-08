@@ -12,8 +12,9 @@ const newLot=(p:PurchaseLine):ReceiptLot=>({prItemId:p.prItemId,itemId:p.itemId,
 const input='w-full px-2.5 py-1.5 border border-[#CBD5E1] rounded-[3px] bg-white font-mono';
 const btn='px-3 py-1.5 text-xs font-medium border border-[#CBD5E1] rounded-[3px] bg-white text-slate-700 hover:bg-[#F3F5F8] disabled:opacity-50';
 export const InboundView:React.FC<InboundViewProps>=({user,policy,onNotify,onDataChanged})=>{
- const [page,setPage]=useState(1); const [qrRecord,setQrRecord]=useState<Movement|null>(null); const pageSize=10;
+ const [page,setPage]=useState(1); const [qrRecord,setQrRecord]=useState<Movement|null>(null); const [pageSize,setPageSize]=useState(10);
  const [orders,setOrders]=useState<ApprovedPurchase[]>([]),[history,setHistory]=useState<Movement[]>([]),[selected,setSelected]=useState<ApprovedPurchase|null>(null),[lines,setLines]=useState<PurchaseLine[]>([]),[lots,setLots]=useState<ReceiptLot[]>([]),[note,setNote]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[error,setError]=useState('');
+ const [orderPage,setOrderPage]=useState(1); const [orderSize,setOrderSize]=useState(10);
  const lock=useRef(false);
  const load=async()=>{setError('');try{const [p,h]=await Promise.all([policy.canProcessInbound?inboundService.list():Promise.resolve([]),inboundService.movements()]);setOrders(p);setHistory(h.filter(m=>m.movementType==='INBOUND'&&(!policy.teamScopedOnly||m.departmentId===({'생활용품사업팀':1,'화장품사업팀':2,'건강식품사업팀':3,'전사운영팀':0}[user.department]))));}catch(e){setError(err(e));}};
  useEffect(()=>{void load();},[]);
@@ -61,7 +62,7 @@ export const InboundView:React.FC<InboundViewProps>=({user,policy,onNotify,onDat
                   </td>
                 </tr>
               ) : (
-                orders.map((po) => (
+                orders.slice((orderPage-1)*orderSize,orderPage*orderSize).map((po) => (
                   <tr key={po.purchaseId} className="hover:bg-[#F8FAFC]">
                     <td className="px-3 py-2 font-mono font-semibold text-[#1B365D] whitespace-nowrap">
                       {po.requestNo}
@@ -98,6 +99,7 @@ export const InboundView:React.FC<InboundViewProps>=({user,policy,onNotify,onDat
             </tbody>
           </table>
         </div>
+ <Pagination currentPage={orderPage} totalItems={orders.length} pageSize={orderSize} onPageChange={setOrderPage} onPageSizeChange={setOrderSize}/>
       </div>
 
       {/* Inbound History Table */}
@@ -174,7 +176,7 @@ export const InboundView:React.FC<InboundViewProps>=({user,policy,onNotify,onDat
           currentPage={page}
           totalItems={filteredRecords.length}
           pageSize={pageSize}
-          onPageChange={setPage}
+          onPageChange={setPage} onPageSizeChange={setPageSize}
         />
       </div>
 

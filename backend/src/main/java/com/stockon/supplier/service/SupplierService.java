@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SupplierService {
 
     private final SupplierMapper supplierMapper;
+    private final com.stockon.audit.service.AuditLogService auditLogService;
     private final PurchaseRequestMapper purchaseRequestMapper;
 
     private PurchaseRequestDto.UserContext resolveManager(Long userId) {
@@ -100,4 +101,39 @@ public class SupplierService {
         entity.setStatus("INACTIVE".equalsIgnoreCase(req.getStatus()) ? "INACTIVE" : "ACTIVE");
         return entity;
     }
+    public List<SupplierDto.ItemResponse> getItems(Long supplierId) {
+        getSupplier(supplierId);
+        return supplierMapper.findItems(supplierId);
+    }
+    private void requireOwnItem(PurchaseRequestDto.UserContext actor, PurchaseRequestDto.ItemInfo item) {
+        if (item == null) throw new BusinessException(ErrorCode.NOT_FOUND, "존재하지 않는 품목입니다.");
+        if (actor.getDepartmentId() == null || !Objects.equals(actor.getDepartmentId(), item.getDepartmentId()))
+            throw new BusinessException(ErrorCode.ACCESS_DENIED, "소속 부서 품목만 관리할 수 있습니다.");
+    }
+    @Transactional
+    public void registerItems(Long userId, Long supplierId, SupplierDto.ItemRegistration req) {
+        var actor = resolveManager(userId);
+        getSupplier(supplierId);
+        if (!Boolean.TRUE.equals(purchaseRequestMapper.isSupplierActive(supplierId)))
+            throw new BusinessException(ErrorCode.INVALID_INPUT, "비활성 거래처입니다.");
+        var ids = new java.util.TreeSet<>(req.getItemIds());
+        if (ids.size() != req.getItemIds().size()) throw new BusinessException(ErrorCode.DUPLICATE_DATA);
+        for (Long itemId : ids) {
+            var item = purchaseRequestMapper.findItemInfo(itemId);
+            requireOwnItem(actor, item);
+            if (!Boolean.TRUE.equals(item.getIsActive())) throw new BusinessException(ErrorCode.INVALID_INPUT, "비활성 품목입니다.");
+            try { supplierMapper.insertItem(supplierId, itemId); }
+            catch (org.springframework.dao.DuplicateKeyException ex) { throw new BusinessException(ErrorCode.DUPLICATE_DATA, "이미 등록된 취급 품목입니다."); }
+            auditLogService.record(userId,"SUPPLIER_ITEM_ADD","supplier_items",supplierId,"취급 품목 등록",null,java.util.Map.of("supplierId",supplierId,"itemId",itemId));
+        }
+    }
+    @Transactional
+    public void removeItem(Long userId, Long supplierId, Long itemId) {
+        var actor = resolveManager(userId);
+        getSupplier(supplierId);
+        requireOwnItem(actor,purchaseRequestMapper.findItemInfo(itemId));
+        if (supplierMapper.deleteItem(supplierId,itemId)!=1) throw new BusinessException(ErrorCode.NOT_FOUND,"등록되지 않은 취급 품목입니다.");
+        auditLogService.record(userId,"SUPPLIER_ITEM_DELETE","supplier_items",supplierId,"취급 품목 삭제",java.util.Map.of("supplierId",supplierId,"itemId",itemId),null);
+    }
+
 }

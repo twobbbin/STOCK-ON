@@ -25,7 +25,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
   const [teamFilter, setTeamFilter] = useState<'ALL' | BusinessTeam>('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const pageSize = 12;
+  const [pageSize,setPageSize]=useState(10);
 
   useEffect(() => {
     inboundService.movements().then(rows => setRecords(rows.map(r => ({id:String(r.movementId),type:r.movementType,refDocNo:r.refDocNo??'—',team:TEAMS[r.departmentId-1],sku:r.itemCode,itemName:r.itemName,lotNo:r.lotNumber,changeQty:r.changeQty,beforeQty:r.beforeQty,afterQty:r.afterQty,reason:r.reason??'—',actorName:r.actorName??'—',createdAt:r.occurredAt})))).catch(e=>onNotify('error',e.message));
@@ -59,7 +59,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
 
   const handleExportCsv = () => {
     const headers = [
-      '구분',
+      '처리 유형',
       '근거문서',
       '사업팀',
       'SKU',
@@ -73,7 +73,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
       '일시',
     ];
     const rows = filtered.map((r) => [
-      r.type === 'INBOUND' ? '입고' : r.type === 'OUTBOUND' ? '출고' : '실사보정',
+      r.type === 'INBOUND' ? '입고' : r.type === 'OUTBOUND' ? '출고' : '재고 조정',
       r.refDocNo,
       r.team,
       r.sku,
@@ -103,7 +103,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
         <div>
           <h2 className="text-sm font-bold text-slate-900">입출고 및 재고 변경 이력</h2>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            발주 입고, 승인 출고 차감, 재고 실사 보정으로 발생한 모든 수불 변동 원장을 조회합니다.
+            입고, 출고 및 재고 조정 내역을 조회합니다.
           </p>
         </div>
 
@@ -134,10 +134,10 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
             onChange={(e) => setTypeFilter(e.target.value as 'ALL' | HistoryType)}
             className="px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white text-slate-700"
           >
-            <option value="ALL">전체 구분</option>
+            <option value="ALL">전체 유형</option>
             <option value="INBOUND">입고</option>
             <option value="OUTBOUND">출고</option>
-            <option value="ADJUSTMENT">실사보정</option>
+            <option value="ADJUSTMENT">재고 조정</option>
           </select>
           <select
             value={teamFilter}
@@ -158,7 +158,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
             <thead className="bg-[#F4F6F9] border-b border-[#CBD5E1] text-[11px] text-slate-600">
               <tr>
                 <th className="text-left font-semibold px-3 py-2">변동일시</th>
-                <th className="text-left font-semibold px-3 py-2">구분</th>
+                <th className="text-left font-semibold px-3 py-2">처리 유형</th>
                 <th className="text-left font-semibold px-3 py-2">근거문서</th>
                 <th className="text-left font-semibold px-3 py-2">SKU</th>
                 <th className="text-left font-semibold px-3 py-2">품목 / LOT</th>
@@ -216,7 +216,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({ user, policy, onNotify
           currentPage={page}
           totalItems={filtered.length}
           pageSize={pageSize}
-          onPageChange={setPage}
+          onPageChange={setPage} onPageSizeChange={setPageSize}
         />
       </div>
     </div>

@@ -40,7 +40,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
   const [teamFilter, setTeamFilter] = useState<'ALL' | BusinessTeam>('ALL');
   const [alertOnly, setAlertOnly] = useState(false);
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize,setPageSize]=useState(10);
 
   const [qrPayload, setQrPayload] = useState<{
     title: string;
@@ -155,7 +155,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
     if (!adjustLot) return;
     try {
       const res = await inventoryService.adjust(adjustLot, actualQty, adjustReason);
-      onNotify('success', res.message || '재고 실사 보정이 반영되었습니다.');
+      onNotify('success', res.message || '재고 조정이 완료되었습니다.');
       setAdjustLot(null);
       await loadData();
       onDataChanged();
@@ -325,7 +325,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             currentPage={page}
             totalItems={itemSummaries.length}
             pageSize={pageSize}
-            onPageChange={setPage}
+            onPageChange={setPage} onPageSizeChange={setPageSize}
           />
         </div>
       )}
@@ -380,7 +380,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                   <th className="text-left font-semibold px-3 py-2">유효기간 (잔여)</th>
                   <th className="text-left font-semibold px-3 py-2">LOT 상태</th>
                   <th className="text-right font-semibold px-3 py-2">
-                    {tab === 'stocktake' ? '실사 보정' : '라벨'}
+                    {tab === 'stocktake' ? '재고 조정' : '라벨'}
                   </th>
                 </tr>
               </thead>
@@ -436,7 +436,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
                               onClick={() => openAdjustModal(lot)}
                               className="px-2.5 py-1 rounded-[2px] bg-[#1B365D] text-white hover:bg-[#142947] text-[11px] font-medium"
                             >
-                              실사 보정
+                              재고 조정
                             </button>
                           ) : (
                             <span className="text-slate-400">권한 없음</span>
@@ -470,7 +470,7 @@ export const InventoryView: React.FC<InventoryViewProps> = ({
             currentPage={page}
             totalItems={filteredLots.length}
             pageSize={pageSize}
-            onPageChange={setPage}
+            onPageChange={setPage} onPageSizeChange={setPageSize}
           />
         </div>
       )}

@@ -5,7 +5,7 @@ import { BarcodeQrModal } from '../components/common/BarcodeQrModal';
 import { Modal } from '../components/common/Modal';
 import { Pagination } from '../components/common/Pagination';
 import { StatusBadge } from '../components/common/StatusBadge';
-import { abdService } from '../services/abdService';
+import { abdService, type SupplierItem } from '../services/abdService';
 import { BusinessTeam, Item, RolePermissionPolicy, Supplier, User } from '../types/erp';
 
 interface ItemManagementViewProps {
@@ -29,13 +29,38 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [search, setSearch] = useState('');
   const [teamFilter, setTeamFilter] = useState<'ALL' | BusinessTeam>('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize,setPageSize]=useState(10);
 
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<Item | null>(null);
   const [supplierModalOpen, setSupplierModalOpen] = useState(false);
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  const [mappingSupplier,setMappingSupplier]=useState<Supplier|null>(null);
+  const [mappingRows,setMappingRows]=useState<SupplierItem[]>([]);
+  const [mappingSelected,setMappingSelected]=useState<string[]>([]);
+  const [mappingBusy,setMappingBusy]=useState(false);
+  const [mappingError,setMappingError]=useState('');
+  useEffect(()=>{
+    if(!mappingSupplier)return;
+    let live=true;
+    setMappingBusy(true);setMappingRows([]);setMappingSelected([]);setMappingError('');
+    abdService.getSupplierItems(mappingSupplier.id).then(r=>{if(live)setMappingRows(r.data);}).catch(e=>{if(live)setMappingError(e.message);}).finally(()=>{if(live)setMappingBusy(false);});
+    return ()=>{live=false;};
+  },[mappingSupplier]);
+  const changeMapping=async(removeId?:string)=>{
+    if(!mappingSupplier||mappingBusy)return;
+    setMappingBusy(true);setMappingError('');
+    try {
+      if(removeId)await abdService.removeSupplierItem(mappingSupplier.id,removeId);
+      else await abdService.registerSupplierItems(mappingSupplier.id,mappingSelected);
+      setMappingSelected([]);
+      setMappingRows((await abdService.getSupplierItems(mappingSupplier.id)).data);
+      onNotify('success','취급 품목이 변경되었습니다.');
+    } catch(e){setMappingError(e instanceof Error?e.message:String(e));}
+    finally{setMappingBusy(false);}
+  };
   const [qrItem, setQrItem] = useState<Item | null>(null);
 
   const [itemForm, setItemForm] = useState({
@@ -82,11 +107,12 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
 
   useEffect(() => {
     setPage(1);
-  }, [activeTab, search, teamFilter]);
+  }, [activeTab, search, teamFilter, statusFilter]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((item) => {
+      if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
       if (teamFilter !== 'ALL' && item.team !== teamFilter) return false;
       if (!q) return true;
       return (
@@ -96,11 +122,12 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
         item.barcode.includes(q)
       );
     });
-  }, [items, search, teamFilter, policy.teamScopedOnly, user.department]);
+  }, [items, search, statusFilter, teamFilter, policy.teamScopedOnly, user.department]);
 
   const filteredSuppliers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return suppliers.filter((s) => {
+      if (statusFilter !== 'ALL' && s.status !== statusFilter) return false;
 
       if (!q) return true;
       return (
@@ -109,7 +136,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
         s.contactName.toLowerCase().includes(q) || s.contactPhone.includes(q)
       );
     });
-  }, [suppliers, search, teamFilter]);
+  }, [suppliers, search, statusFilter]);
 
   const pagedItems = filteredItems.slice((page - 1) * pageSize, page * pageSize);
   const pagedSuppliers = filteredSuppliers.slice((page - 1) * pageSize, page * pageSize);
@@ -232,18 +259,18 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setActiveTab('items')}
+            onClick={() => {setActiveTab('items');setStatusFilter('ALL');}}
             className={`px-3 py-2 text-xs font-medium border-b-2 -mb-px whitespace-nowrap ${
               activeTab === 'items'
                 ? 'border-[#1B365D] text-[#1B365D] font-semibold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            품목 마스터 ({filteredItems.length})
+            품목 정보 ({filteredItems.length})
           </button>
           <button
             type="button"
-            onClick={() => setActiveTab('suppliers')}
+            onClick={() => {setActiveTab('suppliers');setStatusFilter('ALL');}}
             className={`px-3 py-2 text-xs font-medium border-b-2 -mb-px whitespace-nowrap ${
               activeTab === 'suppliers'
                 ? 'border-[#1B365D] text-[#1B365D] font-semibold'
@@ -279,14 +306,13 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
               onChange={(e) => setSearch(e.target.value)}
               placeholder={
                 activeTab === 'items'
-                  ? 'SKU, 품목명 검색'
+                  ? '품목 코드, 품목명 검색'
                   : '거래처코드, 상호명, 담당자, 연락처 검색'
               }
               className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white focus:outline-none focus:border-[#1B365D]"
             />
           </div>
-          <select
-            disabled={activeTab==='suppliers'}
+          {activeTab === 'items' && <select
             value={teamFilter}
             onChange={(e) => setTeamFilter(e.target.value as 'ALL' | BusinessTeam)}
             className="px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white text-slate-700 focus:outline-none focus:border-[#1B365D]"
@@ -297,6 +323,9 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                 {t}
               </option>
             ))}
+          </select>}
+          <select aria-label="상태 필터" value={statusFilter} onChange={e=>setStatusFilter(e.target.value)} className="px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white">
+            <option value="ALL">전체 상태</option><option value="ACTIVE">활성</option><option value={activeTab==='items'?'DISCONTINUED':'INACTIVE'}>비활성</option>
           </select>
         </div>
 
@@ -306,14 +335,14 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
               <table className="w-full text-xs">
                 <thead className="bg-[#F4F6F9] border-b border-[#CBD5E1] text-[11px] text-slate-600">
                   <tr>
-                    <th className="text-left font-semibold px-3 py-2">SKU</th>
+                    <th className="text-left font-semibold px-3 py-2">품목 코드</th>
                     <th className="text-left font-semibold px-3 py-2">품목명</th>
                     <th className="text-left font-semibold px-3 py-2">사업팀 · 분류</th>
                     <th className="text-right font-semibold px-3 py-2">단가</th>
                     <th className="text-right font-semibold px-3 py-2">안전재고</th>
                     <th className="text-left font-semibold px-3 py-2">유효기간</th>
                     <th className="text-left font-semibold px-3 py-2">상태</th>
-                    <th className="text-right font-semibold px-3 py-2">관리</th>
+                    <th className="text-right font-semibold px-3 py-2">{policy.canManageItems ? 'QR·수정' : 'QR/바코드'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E9F0]">
@@ -355,7 +384,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                             <button
                               type="button"
                               onClick={() => setQrItem(item)}
-                              title="QR/바코드 보기"
+                              title="품목 QR 및 바코드 라벨 보기" aria-label="품목 QR 및 바코드 라벨 보기"
                               className="p-1 rounded-[2px] border border-[#CBD5E1] text-slate-600 hover:bg-[#F3F5F8]"
                             >
                               <QrCode className="w-3.5 h-3.5" />
@@ -382,7 +411,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
               currentPage={page}
               totalItems={filteredItems.length}
               pageSize={pageSize}
-              onPageChange={setPage}
+              onPageChange={setPage} onPageSizeChange={setPageSize}
             />
           </>
         ) : (
@@ -398,13 +427,13 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                     <th className="text-left font-semibold px-3 py-2">담당자 / 연락처</th>
 
                     <th className="text-left font-semibold px-3 py-2">상태</th>
-                    {policy.canManageItems && <th className="text-right font-semibold px-3 py-2">수정</th>}
+                    <th className="text-right font-semibold px-3 py-2">관리</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E5E9F0]">
                   {pagedSuppliers.length === 0 ? (
                     <tr>
-                      <td colSpan={policy.canManageItems ? 5 : 4} className="px-3 py-8 text-center text-slate-500">
+                      <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
                         등록된 거래처가 없습니다.
                       </td>
                     </tr>
@@ -432,18 +461,17 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
                             variant={sup.status === 'ACTIVE' ? 'green' : 'neutral'}
                           />
                         </td>
-                        {policy.canManageItems && (
-                          <td className="px-3 py-2 text-right">
-                            <button
+                          <td className="px-3 py-2 text-right whitespace-nowrap">
+                            <button type="button" className="border border-slate-300 px-2 py-1 mr-2" onClick={()=>setMappingSupplier(sup)}>취급 품목</button>
+                            {policy.canManageItems && <button
                               type="button"
                               onClick={() => openEditSupplierModal(sup)}
                               className="p-1 rounded-[2px] border border-[#CBD5E1] text-slate-600 hover:bg-[#F3F5F8]"
                               title="거래처 수정"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
-                            </button>
+                            </button>}
                           </td>
-                        )}
                       </tr>
                     ))
                   )}
@@ -454,7 +482,7 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
               currentPage={page}
               totalItems={filteredSuppliers.length}
               pageSize={pageSize}
-              onPageChange={setPage}
+              onPageChange={setPage} onPageSizeChange={setPageSize}
             />
           </>
         )}
@@ -596,6 +624,15 @@ export const ItemManagementView: React.FC<ItemManagementViewProps> = ({
         </form>
       </Modal>
 
+      <Modal isOpen={!!mappingSupplier} onClose={()=>{if(!mappingBusy)setMappingSupplier(null);}} title={`${mappingSupplier?.name??''} 취급 품목`}>
+        {mappingError&&<p className="text-red-700 text-xs mb-2">{mappingError}</p>}
+        {mappingBusy&&<p className="text-xs">처리 중...</p>}
+        <table className="w-full text-xs border-collapse"><thead><tr className="bg-slate-100"><th className="p-2 text-left">품목</th><th>부서</th><th>상태</th><th>관리</th></tr></thead><tbody>
+          {mappingRows.map(i=><tr key={i.itemId} className="border-b"><td className="p-2">[{i.itemCode}] {i.itemName}</td><td>{i.departmentName}</td><td>{i.isActive?'활성':'비활성'}</td><td>{policy.canManageItems&&i.departmentName===user.department&&<button disabled={mappingBusy} className="text-red-700" onClick={()=>{if(window.confirm('취급 품목 연결을 삭제하시겠습니까?'))void changeMapping(String(i.itemId));}}>삭제</button>}</td></tr>)}
+        </tbody></table>
+        {!mappingBusy&&!mappingRows.length&&!mappingError&&<p className="p-3 text-xs">등록된 취급 품목이 없습니다.</p>}
+        {policy.canManageItems&&mappingSupplier?.status==='ACTIVE'&&<section className="mt-4 border-t pt-3"><h4 className="font-semibold text-sm mb-2">취급 품목 등록</h4><div className="max-h-48 overflow-auto space-y-2">{items.filter(i=>i.team===user.department&&i.status==='ACTIVE'&&!mappingRows.some(m=>String(m.itemId)===i.id)).map(i=><label key={i.id} className="flex gap-2 text-xs"><input type="checkbox" disabled={mappingBusy} checked={mappingSelected.includes(i.id)} onChange={e=>setMappingSelected(prev=>e.target.checked?[...prev,i.id]:prev.filter(v=>v!==i.id))}/>{i.sku} {i.name}</label>)}</div><button type="button" disabled={mappingBusy||!mappingSelected.length} className="mt-3 bg-[#1B365D] text-white px-3 py-2 text-xs disabled:opacity-50" onClick={()=>void changeMapping()}>선택 품목 등록</button></section>}
+      </Modal>
       {/* Supplier Add/Edit Modal */}
       <Modal
         isOpen={supplierModalOpen}

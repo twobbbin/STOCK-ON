@@ -29,10 +29,12 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [items, setItems] = useState<Item[]>([]);
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [fromDate,setFromDate]=useState('');
+  const [toDate,setToDate]=useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | ApprovalStatus>('ALL');
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const [pageSize,setPageSize]=useState(10);
 
   const [activeDoc, setActiveDoc] = useState<
     { mode: 'create' } | { mode: 'view'; order: PurchaseOrder } | null
@@ -55,11 +57,13 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter]);
+  }, [search, statusFilter, fromDate, toDate]);
 
   const filteredOrders = useMemo(() => {
     const q = search.trim().toLowerCase();
     return orders.filter((po) => {
+      const date = po.requestDate.slice(0,10);
+      if ((fromDate && date < fromDate) || (toDate && date > toDate)) return false;
       if (policy.teamScopedOnly && user.department !== '전사운영팀' && po.team !== user.department) {
         return false;
       }
@@ -72,7 +76,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
         (po.lines ?? []).some((l) => l.itemName.toLowerCase().includes(q) || l.sku.toLowerCase().includes(q))
       );
     });
-  }, [orders, search, statusFilter, policy.teamScopedOnly, user.department]);
+  }, [orders, search, statusFilter, fromDate, toDate, policy.teamScopedOnly, user.department]);
 
   const pagedOrders = filteredOrders.slice((page - 1) * pageSize, page * pageSize);
 
@@ -102,7 +106,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
         <div>
           <h2 className="text-sm font-bold text-slate-900">발주 요청 및 진행 관리</h2>
           <p className="text-[11px] text-slate-500 mt-0.5">
-            전자결재 최종 승인 완료된 발주서는 입고 관리에서 LOT 등록이 가능합니다.
+            승인된 발주서는 입고 관리에서 입고 처리할 수 있습니다.
           </p>
         </div>
 
@@ -131,16 +135,17 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
               className="w-full pl-8 pr-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white focus:outline-none focus:border-[#1B365D]"
             />
           </div>
+          <div className="flex flex-wrap items-center gap-1 text-xs"><label>시작일 <input type="date" className="border border-slate-300 p-1" value={fromDate} onChange={e=>setFromDate(e.target.value)}/></label><label>종료일 <input type="date" className="border border-slate-300 p-1" min={fromDate || undefined} value={toDate} onChange={e=>setToDate(e.target.value)}/></label></div>
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'ALL' | ApprovalStatus)}
             className="px-2.5 py-1.5 text-xs border border-[#CBD5E1] rounded-[3px] bg-white text-slate-700 focus:outline-none focus:border-[#1B365D]"
           >
             <option value="ALL">전체 상태</option>
-            <option value="PENDING">결재대기</option>
-            <option value="APPROVED">승인완료 (입고대기)</option>
+            <option value="PENDING">결재 대기</option>
+            <option value="APPROVED">입고 대기</option>
             <option value="CANCELLED">취소</option>
-            <option value="COMPLETED">입고완료</option>
+            <option value="COMPLETED">입고 완료</option>
             <option value="REJECTED">반려</option>
           </select>
         </div>
@@ -193,7 +198,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
                       {po.requesterName} · <span className="font-mono">{po.requestDate}</span>
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      <ApprovalStatusBadge status={po.status} />
+                      <ApprovalStatusBadge status={po.status} purchase />
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
                       <button
@@ -218,7 +223,7 @@ export const PurchaseOrderView: React.FC<PurchaseOrderViewProps> = ({
           currentPage={page}
           totalItems={filteredOrders.length}
           pageSize={pageSize}
-          onPageChange={setPage}
+          onPageChange={setPage} onPageSizeChange={setPageSize}
         />
       </div>
     </div>

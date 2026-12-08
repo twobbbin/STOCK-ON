@@ -39,4 +39,6 @@ public interface PurchaseRequestMapper {
     List<PurchaseRequestDto.LineResponse> findLinesByPurchaseId(@Param("purchaseId") Long purchaseId);
     List<PurchaseRequestDto.ApprovalEntry> findApprovalEntries(@Param("purchaseId") Long purchaseId);
     int cancelPurchase(@Param("purchaseId") Long purchaseId);
+    List<Long> lockSupplierItems(@Param("supplierId") Long supplierId, @Param("itemIds") java.util.Set<Long> itemIds);
+
 }

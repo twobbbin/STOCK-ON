@@ -1,3 +1,5 @@
+import { DocumentFinish } from './DocumentFinish';
+import { ApprovalBox } from './ApprovalBox';
 import { ApprovalStatusBadge } from '../common/StatusBadge';
 import React, { useState } from 'react';
 import {
@@ -164,6 +166,7 @@ export const RemoteOutboundRequestDocument:
 
   const [approvalRequestMode,setApprovalRequestMode]=useState<'NORMAL'|'EMERGENCY_PROXY'>('NORMAL');
   const [emergencyReason,setEmergencyReason]=useState('');
+  const [qtyStep, setQtyStep] = useState(1);
   const [usagePurpose, setUsagePurpose] =
     useState('');
 
@@ -193,10 +196,11 @@ export const RemoteOutboundRequestDocument:
       item.availableQty > 0
   );
 
+  const approved = !isCreate && request?.status === 'APPROVED';
   const totalQty = isCreate
     ? lines.reduce(
         (sum, line) =>
-          sum + (line.requestedQty || 0),
+          sum + (line.itemId > 0 ? line.requestedQty || 0 : 0),
         0
       )
     : request?.items.reduce(
@@ -474,12 +478,12 @@ export const RemoteOutboundRequestDocument:
       {/* 상단 버튼 영역 */}
       <div
         className="flex flex-wrap items-center
-                   justify-between gap-2 print:hidden"
+                   justify-between gap-2 print:hidden sticky top-12 z-20 bg-[#F3F5F8] py-2"
       >
         <button
           type="button"
           disabled={busy}
-          onClick={props.onBack}
+          onClick={()=>{if(!isCreate || window.confirm('작성 중인 문서를 나가시겠습니까? 입력 내용은 저장되지 않습니다.')) props.onBack();}}
           className={secondaryButtonClass}
         >
           <ArrowLeft className="w-4 h-4" />
@@ -496,7 +500,7 @@ export const RemoteOutboundRequestDocument:
               className={secondaryButtonClass}
             >
               <Printer className="w-4 h-4" />
-              인쇄
+              인쇄 미리보기
             </button>
           )}
 
@@ -545,42 +549,18 @@ export const RemoteOutboundRequestDocument:
 
         <div
           className="mx-auto w-full min-w-[640px]
-                     max-w-[794px] min-h-[1020px]
+                     max-w-[794px] min-h-[1020px] stockon-paper print:min-h-0
                      bg-white border border-[#D5DBE3]
                      p-8 shadow-sm
                      print:border-0 print:shadow-none
                      print:min-w-0 print:p-0"
         >
 
-          {/* 문서 헤더 */}
-          <div
-            className="flex justify-between items-center
-                       text-[11px] text-slate-500"
-          >
-            <span>주식회사 스톡온 유통</span>
-
-            <span className="font-semibold">
-              STOCK:ON ERP
-            </span>
+          <div className="grid grid-cols-3 gap-3 items-start pb-6">
+            <div className="text-xs text-slate-500">주식회사 스톡온 유통<br/>STOCK:ON 시스템</div>
+            <div className="text-center"><h1 className="text-2xl font-bold text-slate-900">{approved?'출고서':'출고요청서'}</h1><p className="text-[11px] text-slate-500 mt-2">{approved?'OUTBOUND ORDER':'OUTBOUND REQUEST'}</p></div>
+            <div className="flex justify-end"><ApprovalBox requesterName={requesterName} requestDate={request?.requestedAt??getToday()} status={request?.status} isDraft={isCreate} emergency={(isCreate?approvalRequestMode:request?.approvalRequestMode)==='EMERGENCY_PROXY'} approvalHistory={request && (request.status==='APPROVED'||request.status==='REJECTED') && request.approverName ? [{step:1,stepName:'결재',approverId:'',approverName:request.approverName,approverRole:request.requesterRole==='ROLE_MANAGER'||request.approvalRequestMode==='EMERGENCY_PROXY'?'EXECUTIVE':'DEPT_MANAGER',action:request.status,comment:request.approvalComment??'',timestamp:request.approvalActedAt??request.approvedAt??''}]:[]}/></div>
           </div>
-
-          <div className="text-center py-8">
-            <h1
-              className="text-2xl font-bold
-                         tracking-[0.3em] text-slate-900"
-            >
-              출 고 요 청 서
-            </h1>
-
-            <p
-              className="mt-2 text-[10px]
-                         tracking-widest text-slate-500"
-            >
-              OUTBOUND REQUEST
-            </p>
-          </div>
-
-
           {/* 문서 기본 정보 */}
           <table
             className="w-full border-collapse
@@ -598,7 +578,7 @@ export const RemoteOutboundRequestDocument:
                 </td>
 
                 <th className={`${labelClass} w-[18%]`}>
-                  작성일
+                  기안일
                 </th>
 
                 <td className={cellClass}>
@@ -630,14 +610,14 @@ export const RemoteOutboundRequestDocument:
 
               <tr>
                 <th className={labelClass}>
-                  출고 목적
+                  출고 목적 {isCreate && <span className="text-red-600">*</span>}
                 </th>
 
                 <td
                   colSpan={3}
                   className={cellClass}
                 >
-                  {isCreate && (props.mode==='create' && props.canEmergency) && <div className="space-y-2 mb-2"><label>결재 요청 방식 <select value={approvalRequestMode} onChange={e=>setApprovalRequestMode(e.target.value as 'NORMAL'|'EMERGENCY_PROXY')}><option value="NORMAL">정상 결재</option><option value="EMERGENCY_PROXY">비상대결</option></select></label>{approvalRequestMode==='EMERGENCY_PROXY' && <textarea className="w-full border p-2" maxLength={500} value={emergencyReason} onChange={e=>setEmergencyReason(e.target.value)} placeholder="부서 관리자 부재 사유"/>}</div>}
+                  {isCreate && (props.mode==='create' && props.canEmergency) && <div className="space-y-2 mb-2"><fieldset className="flex flex-wrap gap-3"><legend className="font-semibold mb-1">결재 요청 방식 *</legend>{(['NORMAL','EMERGENCY_PROXY'] as const).map(mode => <label key={mode} className="inline-flex items-center gap-1"><input type="radio" name="approval-mode" checked={approvalRequestMode===mode} onChange={()=>setApprovalRequestMode(mode)}/>{mode==='NORMAL'?'일반 결재':'비상대결'}</label>)}</fieldset>{approvalRequestMode==='EMERGENCY_PROXY' && <textarea className="w-full border p-2" maxLength={500} value={emergencyReason} onChange={e=>setEmergencyReason(e.target.value)} required aria-label="부서 관리자 부재 사유 (필수)" placeholder="부서 관리자 부재 사유 (필수)"/>}</div>}
                   {isCreate ? (
                     <input
                       type="text"
@@ -675,7 +655,7 @@ export const RemoteOutboundRequestDocument:
                 </td>
 
                 <th className={labelClass}>
-                  결재자
+                  실제 결재자
                 </th>
 
                 <td className={cellClass}>
@@ -683,14 +663,14 @@ export const RemoteOutboundRequestDocument:
                 </td>
               </tr>
 
-              <tr>
+              {request?.cancelledAt && <tr>
                 <th className={labelClass}>
-                  결재일시
+                  처리일시
                 </th>
 
                 <td className={cellClass}>
                   {formatDateTime(
-                    request?.approvedAt
+                    request?.approvalActedAt ?? request?.approvedAt
                   )}
                 </td>
 
@@ -703,7 +683,9 @@ export const RemoteOutboundRequestDocument:
                     request?.cancelledAt
                   )}
                 </td>
-              </tr>
+              </tr>}
+              <tr><th className={labelClass}>결재 예정 대상</th><td className={cellClass}>{(isCreate ? approvalRequestMode : request?.approvalRequestMode) === 'EMERGENCY_PROXY' || (isCreate ? props.mode === 'create' && props.canEmergency === false : request?.requesterRole === 'ROLE_MANAGER') ? '총괄 책임자' : (isCreate && props.mode === 'create' && props.canEmergency || request?.requesterRole === 'ROLE_STAFF') ? '소속 부서 관리자' : '—'}</td><th className={labelClass}>결재 방식</th><td className={cellClass}>{(isCreate ? approvalRequestMode : request?.approvalRequestMode) === 'EMERGENCY_PROXY' ? '비상대결' : '일반 결재'}</td></tr>
+              {!isCreate && request?.approvalActedAt && <tr><th className={labelClass}>결재 의견</th><td colSpan={3} className={cellClass}>{request.approvalComment || '—'}</td></tr>}
             </tbody>
           </table>
 
@@ -747,6 +729,7 @@ export const RemoteOutboundRequestDocument:
             )}
 
 
+{isCreate && <label className="flex items-center gap-2 text-xs mb-2">수량 증감 단위 <select className="border border-slate-300 bg-white p-1" value={qtyStep} onChange={e=>setQtyStep(Number(e.target.value))}><option value={1}>1</option><option value={10}>10</option><option value={100}>100</option></select></label>}
           {/* 출고 품목 명세 테이블 */}
           <table
             className="w-full border-collapse
@@ -763,7 +746,7 @@ export const RemoteOutboundRequestDocument:
                 </th>
 
                 <th className={labelClass}>
-                  품목명
+                  품목명 {isCreate && <span className="text-red-600">*</span>}
                 </th>
 
                 <th className={labelClass}>
@@ -777,13 +760,11 @@ export const RemoteOutboundRequestDocument:
                 )}
 
                 <th className={labelClass}>
-                  요청 수량
+                  요청 수량 {isCreate && <span className="text-red-600">*</span>}
                 </th>
 
                 <th className={labelClass}>
-                  {isCreate
-                    ? '할당 방식'
-                    : '실차감 LOT'}
+                  {isCreate ? '할당 방식' : '처리 상태'}
                 </th>
 
                 {isCreate && (
@@ -858,14 +839,14 @@ export const RemoteOutboundRequestDocument:
                       </td>
 
                       <td className={cellClass}>
-                        <input
+                        <div className="flex items-center gap-1"><button type="button" disabled={busy || !selectedItem} aria-label="수량 감소" onClick={()=>updateLine(line.key,{requestedQty:Math.max(1,line.requestedQty-qtyStep)})}>−</button><input
                           type="number"
                           min={1}
                           max={
                             selectedItem?.availableQty
                             ?? 1
                           }
-                          step={1}
+                          step="any"
                           value={
                             line.requestedQty || ''
                           }
@@ -883,6 +864,7 @@ export const RemoteOutboundRequestDocument:
                             })
                           }
                         />
+                        <button type="button" disabled={busy || !selectedItem} aria-label="수량 증가" onClick={()=>updateLine(line.key,{requestedQty:Math.min(selectedItem?.availableQty ?? 1,line.requestedQty+qtyStep)})}>+</button></div>
                       </td>
 
                       <td className={cellClass}>
@@ -943,32 +925,14 @@ export const RemoteOutboundRequestDocument:
                     </td>
 
                     <td className={cellClass}>
-                      {item.lots.length > 0 ? (
-                        <div className="space-y-1">
-                          {item.lots.map((lot) => (
-                            <div key={lot.detailId}>
-                              <span className="font-mono">
-                                {lot.lotNo}
-                              </span>
-
-                              <span className="ml-1 text-red-600">
-                                (-{lot.deductedQty})
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      ) : (
-                        <span className="text-slate-400">
-                          미차감
-                        </span>
-                      )}
+                      {approved ? '출고 완료' : '미출고'}
                     </td>
                   </tr>
                 ))}
 
+              {!isCreate && Array.from({length:Math.max(0,5-(request?.items.length??0))},(_,i)=><tr key={'blank'+i} className="hidden print:table-row"><td colSpan={6} className="border border-slate-400 h-7"/></tr>)}
             </tbody>
           </table>
-
 
           {/* 요청 수량 합계 */}
           <div
@@ -978,7 +942,7 @@ export const RemoteOutboundRequestDocument:
                        px-4 py-3 text-xs"
           >
             <span className="font-semibold">
-              총 요청 수량 (단순 합계)
+              총 요청 수량
             </span>
 
             <span
@@ -990,60 +954,10 @@ export const RemoteOutboundRequestDocument:
           </div>
 
 
-          {/* 재고 차감 안내 */}
-          <div
-            className="mt-6 border border-[#D5DBE3]
-                       bg-[#FAFBFD] px-4 py-3"
-          >
-            <h3 className="text-xs font-bold mb-2">
-              출고 및 재고 차감 안내
-            </h3>
-
-            <ul
-              className="space-y-1.5 text-[11px]
-                         text-slate-600 list-disc pl-4"
-            >
-              <li>
-                출고 요청 등록 시에는 재고가 차감되지
-                않습니다.
-              </li>
-
-              <li>
-                결재 승인 시 가용 재고를 다시 검증하고
-                재고를 즉시 차감합니다.
-              </li>
-
-              <li>
-                유효기간 관리 품목은 FEFO 방식으로
-                자동 할당합니다.
-              </li>
-
-              <li>
-                유효기간 미관리 품목은 FIFO 방식으로
-                자동 할당합니다.
-              </li>
-
-              <li>
-                유효기간이 경과한 LOT는 출고 대상에서
-                제외합니다.
-              </li>
-
-              <li>
-                승인 대기 상태의 요청서만 기안자가
-                취소할 수 있습니다.
-              </li>
-            </ul>
-          </div>
-
-
-          {/* 문서 하단 */}
-          <div
-            className="mt-12 pt-4 border-t
-                       border-slate-300 text-center
-                       text-[10px] text-slate-400"
-          >
-            STOCK:ON 통합 재고관리 시스템
-          </div>
+          {approved && <section className="mt-6"><h3 className="font-bold text-xs mb-2">LOT별 출고 내역</h3><table className="w-full border-collapse text-xs"><thead><tr>{['품목코드','LOT 번호','출고수량'].map(h=><th key={h} className={labelClass}>{h}</th>)}</tr></thead><tbody>{request?.items.flatMap(item=>item.lots.map(lot=><tr key={lot.detailId}><td className={cellClass}>{item.sku}</td><td className={cellClass}>{lot.lotNo}</td><td className={cellClass}>{lot.deductedQty.toLocaleString()}</td></tr>))}</tbody></table></section>}
+          {!isCreate && request && <section className="mt-6"><h3 className="font-bold text-xs mb-2">결재 이력</h3><table className="w-full border-collapse text-xs"><thead><tr>{['처리 내용','처리자','처리일시','의견'].map(h=><th key={h} className={labelClass}>{h}</th>)}</tr></thead><tbody><tr><td className={cellClass}>기안</td><td className={cellClass}>{requesterName}</td><td className={cellClass}>{formatDateTime(request.requestedAt)}</td><td className={cellClass}>—</td></tr>{(request.status==='APPROVED'||request.status==='REJECTED')&&<tr><td className={cellClass}>{request.status==='APPROVED'?'승인':'반려'}</td><td className={cellClass}>{request.approverName??'—'}</td><td className={cellClass}>{formatDateTime(request.approvalActedAt??request.approvedAt)}</td><td className={cellClass}>{request.approvalComment??'—'}</td></tr>}</tbody></table></section>}
+          {isCreate && <p className="no-print mt-4 text-xs text-slate-500">승인 시 가용재고를 재검증하고 즉시 차감합니다. 유효기간 경과 LOT는 제외됩니다.</p>}
+          <DocumentFinish approved={approved} kind="출고" date={request?.approvedAt}/>
 
         </div>
       </div>
