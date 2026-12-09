@@ -30,9 +30,10 @@ public interface DepartmentMapper {
             @Param("departmentId") Long departmentId
     );
 
-    int updateName(
+    int updateInfo(
             @Param("departmentId") Long departmentId,
-            @Param("deptName") String deptName
+            @Param("deptName") String deptName,
+            @Param("phone") String phone
     );
 
     int updateStatus(

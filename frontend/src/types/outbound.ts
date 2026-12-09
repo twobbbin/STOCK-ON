@@ -34,6 +34,7 @@ export interface OutboundCreateRequest {
 // 4. 출고 요청 목록 응답 데이터
 // 백엔드 OutboundResponse.java 대응
 export interface OutboundResponse {
+  departmentPhone?: string | null;
   approvalRequestMode?: 'NORMAL' | 'EMERGENCY_PROXY';
   emergencyReason?: string | null;
   requesterRole?: string;

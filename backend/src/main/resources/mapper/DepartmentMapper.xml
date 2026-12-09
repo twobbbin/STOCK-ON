@@ -10,6 +10,7 @@
         department_id,
         dept_code,
         dept_name,
+        phone,
         is_active,
         created_at,
         updated_at
@@ -72,11 +73,12 @@
 
     </select>
 
-    <!-- 부서명 수정 -->
-    <update id="updateName">
+    <!-- 부서 정보 수정 -->
+    <update id="updateInfo">
 
         UPDATE departments
-        SET dept_name = #{deptName}
+        SET dept_name = #{deptName},
+            phone = #{phone,jdbcType=VARCHAR}
         WHERE department_id = #{departmentId}
 
     </update>

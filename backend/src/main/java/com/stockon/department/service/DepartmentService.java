@@ -62,9 +62,18 @@ public class DepartmentService {
             );
         }
 
-        departmentMapper.updateName(
+        String phone = request.phone() == null
+                ? before.phone()
+                : request.phone().trim();
+
+        if (phone != null && phone.isBlank()) {
+            phone = null;
+        }
+
+        departmentMapper.updateInfo(
                 departmentId,
-                deptName
+                deptName,
+                phone
         );
 
         DepartmentResponse after = findById(departmentId);

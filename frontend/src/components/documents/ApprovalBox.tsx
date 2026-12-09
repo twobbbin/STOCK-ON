@@ -1,4 +1,5 @@
 import React from 'react';
+import { PersonalSeal } from './PersonalSeal';
 import { ApprovalHistoryEntry, ApprovalStatus } from '../../types/erp';
 
 interface ApprovalBoxProps {
@@ -47,12 +48,16 @@ export const ApprovalBox: React.FC<ApprovalBoxProps> = ({
         <div className="bg-[#F4F6F9] border-b border-slate-400 py-1 text-center text-[11px] font-semibold text-slate-800">
           {roleTitle}
         </div>
-        <div className="h-[52px] flex items-center justify-center px-1">
+        <div className="h-[72px] flex items-center justify-center px-1">
           {stampText ? (
             <div
               className={`px-1.5 py-0.5 text-[11px] font-medium text-center leading-tight ${toneClass}`}
             >
-              {personName && <div className="font-medium text-[11px] mb-1">{personName}</div>}
+              {personName && (
+                stampText === '상신' || stampText === '승인'
+                  ? <PersonalSeal name={personName} />
+                  : <div className="font-medium text-[11px] mb-1">{personName}</div>
+              )}
               <div>{stampText}</div>
             </div>
           ) : (
