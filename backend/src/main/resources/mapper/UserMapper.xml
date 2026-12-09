@@ -132,7 +132,6 @@
         UPDATE users
         SET department_id = #{departmentId, jdbcType=BIGINT},
             name = #{name},
-            employee_no = #{employeeNo},
             role = #{role}
         WHERE user_id = #{userId}
     </update>

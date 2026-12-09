@@ -8,6 +8,7 @@ import com.stockon.inbound.dto.InboundReceiptLine;
 import com.stockon.inbound.dto.InventoryLotInfo;
 import com.stockon.inbound.dto.PurchaseItemInfo;
 import com.stockon.inbound.mapper.InboundMapper;
+import com.stockon.common.service.IdentifierSequenceService;
 import com.stockon.common.exception.BusinessException;
 import com.stockon.common.exception.ErrorCode;
 
@@ -16,19 +17,21 @@ import com.stockon.common.security.InventoryAccess;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class InboundService {
 
     private final InboundMapper inboundMapper;
+    private final IdentifierSequenceService identifierSequenceService;
 
-    public InboundService(InboundMapper inboundMapper) {
+    public InboundService(
+            InboundMapper inboundMapper,
+            IdentifierSequenceService identifierSequenceService) {
         this.inboundMapper = inboundMapper;
+        this.identifierSequenceService = identifierSequenceService;
     }
 
     public List<Map<String, Object>> getApprovedPurchases() {
@@ -87,7 +90,6 @@ public class InboundService {
         }
 
         Map<Long, Long> receivedTotals = new HashMap<>();
-        Set<String> duplicateLotCheck = new HashSet<>();
 
         if (request.getItems() == null || request.getItems().isEmpty()) {
             throw new IllegalArgumentException(
@@ -106,12 +108,6 @@ public class InboundService {
             if (!purchaseItem.getItemId().equals(line.getItemId())) {
                 throw new IllegalArgumentException(
                         "발주 품목과 입고 품목이 일치하지 않습니다.");
-            }
-
-            if (line.getLotNumber() == null ||
-                    line.getLotNumber().isBlank()) {
-                throw new IllegalArgumentException(
-                        "LOT 번호를 입력해야 합니다.");
             }
 
             if (line.getReceivedQty() == null ||
@@ -133,18 +129,6 @@ public class InboundService {
                             .isBefore(line.getManufactureDate())) {
                 throw new IllegalArgumentException(
                         "유통기한은 제조일보다 빠를 수 없습니다.");
-            }
-
-            String lotKey = line.getPrItemId() + "|"
-                    + line.getItemId() + "|"
-                    + line.getLotNumber().trim() + "|"
-                    + line.getManufactureDate() + "|"
-                    + line.getExpirationDate();
-
-            if (!duplicateLotCheck.add(lotKey)) {
-                throw new IllegalArgumentException(
-                        "동일한 발주 품목과 LOT 정보가 중복 입력되었습니다. "
-                                + "수량을 합쳐서 입력해 주세요.");
             }
 
             receivedTotals.merge(
@@ -194,37 +178,22 @@ public class InboundService {
 
         for (InboundLotRequest line : request.getItems()) {
 
-            String lotNumber = line.getLotNumber().trim();
+            String lotNumber =
+                    identifierSequenceService.nextLotNumber();
 
-            InventoryLotInfo lot = inboundMapper.findLotForUpdate(
-                    line.getItemId(),
-                    lotNumber,
-                    line.getManufactureDate(),
-                    line.getExpirationDate());
+            InventoryLotInfo lot = new InventoryLotInfo();
 
-            if (lot != null && (!java.util.Objects.equals(lot.getManufactureDate(), line.getManufactureDate())
-                    || !java.util.Objects.equals(lot.getExpirationDate(), line.getExpirationDate()))) {
-                throw new com.stockon.common.exception.BusinessException(
-                        com.stockon.common.exception.ErrorCode.INVALID_INPUT, "기존 LOT 날짜와 일치하지 않습니다.");
-            }
-            if (lot == null) {
+            lot.setItemId(line.getItemId());
+            lot.setLotNumber(lotNumber);
+            lot.setManufactureDate(line.getManufactureDate());
+            lot.setExpirationDate(line.getExpirationDate());
+            lot.setQuantity(0L);
+            lot.setVersion(0L);
 
-                InventoryLotInfo newLot = new InventoryLotInfo();
-
-                newLot.setItemId(line.getItemId());
-                newLot.setLotNumber(lotNumber);
-                newLot.setManufactureDate(line.getManufactureDate());
-                newLot.setExpirationDate(line.getExpirationDate());
-                newLot.setQuantity(0L);
-                newLot.setVersion(0L);
-
-                if (inboundMapper.insertLot(newLot) != 1
-                        || newLot.getLotId() == null) {
-                    throw new IllegalStateException(
-                            "LOT 등록 또는 생성 ID 확인에 실패했습니다.");
-                }
-
-                lot = newLot;
+            if (inboundMapper.insertLot(lot) != 1
+                    || lot.getLotId() == null) {
+                throw new IllegalStateException(
+                        "LOT 등록 또는 생성 ID 확인에 실패했습니다.");
             }
 
             Long beforeQty = lot.getQuantity();

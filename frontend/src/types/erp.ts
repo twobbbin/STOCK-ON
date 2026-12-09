@@ -342,7 +342,6 @@ export interface AdminDepartment {
 
 export interface AdminUserInput {
   name: string;
-  employeeNo: string;
   role: AdminRole;
   departmentId: number | null;
 }

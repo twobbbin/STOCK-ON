@@ -3,6 +3,7 @@ package com.stockon.user.service;
 import com.stockon.audit.service.AuditLogService;
 import com.stockon.common.exception.BusinessException;
 import com.stockon.common.exception.ErrorCode;
+import com.stockon.common.service.IdentifierSequenceService;
 
 import com.stockon.department.mapper.DepartmentMapper;
 
@@ -29,6 +30,7 @@ public class UserService {
     private final DepartmentMapper departmentMapper;
     private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
+    private final IdentifierSequenceService identifierSequenceService;
 
     // 전체 사원 조회
     public List<UserResponse> findAll() {
@@ -49,18 +51,6 @@ public class UserService {
     @Transactional
     public UserResponse create(UserCreateRequest request, Long actorId) {
 
-        if (userMapper.existsByLoginId(request.loginId())) {
-            throw new BusinessException(
-                    ErrorCode.DUPLICATE_LOGIN_ID
-            );
-        }
-
-        if (userMapper.existsByEmployeeNo(request.employeeNo())) {
-            throw new BusinessException(
-                    ErrorCode.DUPLICATE_EMPLOYEE_NO
-            );
-        }
-
         validateDepartment(
                 request.role(),
                 request.departmentId()
@@ -74,14 +64,23 @@ public class UserService {
 
         validatePassword(request.password());
 
+        String employeeNo;
+        String loginId;
+
+        do {
+            employeeNo = identifierSequenceService.nextEmployeeNumber();
+            loginId = "emp" + employeeNo.substring(4).replace("-", "");
+        } while (userMapper.existsByEmployeeNo(employeeNo)
+                || userMapper.existsByLoginId(loginId));
+
         User user = new User();
 
-        user.setLoginId(request.loginId());
+        user.setLoginId(loginId);
         user.setPasswordHash(
                 passwordEncoder.encode(request.password())
         );
         user.setName(request.name());
-        user.setEmployeeNo(request.employeeNo());
+        user.setEmployeeNo(employeeNo);
         user.setRole(request.role());
         user.setDepartmentId(request.departmentId());
         user.setIsActive(true);
@@ -114,15 +113,6 @@ public class UserService {
             );
         }
 
-        if (userMapper.existsByEmployeeNoExcludingUser(
-                request.employeeNo(),
-                userId
-        )) {
-            throw new BusinessException(
-                    ErrorCode.DUPLICATE_EMPLOYEE_NO
-            );
-        }
-
         validateDepartment(
                 request.role(),
                 request.departmentId()
@@ -135,7 +125,6 @@ public class UserService {
         );
 
         user.setName(request.name());
-        user.setEmployeeNo(request.employeeNo());
         user.setRole(request.role());
         user.setDepartmentId(request.departmentId());
 

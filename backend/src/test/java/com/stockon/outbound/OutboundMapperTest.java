@@ -21,7 +21,10 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+    "admin.init.enabled=false",
+    "spring.datasource.url=jdbc:mysql://${DB_HOST}:${DB_PORT}/stockon_test?serverTimezone=Asia/Seoul&characterEncoding=UTF-8"
+})
 @Transactional
 class OutboundMapperTest {
 
@@ -42,7 +45,7 @@ class OutboundMapperTest {
         try (Connection connection = dataSource.getConnection()) {
 
             assertTrue(connection.isValid(5));
-            assertEquals("stockon", connection.getCatalog());
+            assertEquals("stockon_test", connection.getCatalog());
 
             System.out.println("===== DB 연결 테스트 =====");
             System.out.println("MySQL 연결 성공!");

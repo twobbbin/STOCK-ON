@@ -1,10 +1,8 @@
 
 package com.stockon.inbound.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.Size;
 
 import java.time.LocalDate;
 
@@ -16,8 +14,8 @@ public class InboundLotRequest {
     @NotNull
     private Long itemId;
 
-    @NotBlank
-    @Size(max = 100)
+    // 기존 요청 및 테스트 코드와의 임시 호환용.
+    // 신규 입고에서는 서버가 LOT 번호를 자동 발급한다.
     private String lotNumber;
 
     private LocalDate manufactureDate;

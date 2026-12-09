@@ -106,7 +106,7 @@ export const erpService = {
   // ---------------- LIVE SYSTEM ADMIN ----------------
   adminUsers: () => remoteHttpRequest<AdminUser[]>(API_ENDPOINTS.SYSTEM_USERS),
   adminDepartments: () => remoteHttpRequest<AdminDepartment[]>(API_ENDPOINTS.SYSTEM_DEPARTMENTS),
-  adminCreateUser: (body: AdminUserInput & {loginId:string; password:string}) => remoteHttpRequest<AdminUser>(API_ENDPOINTS.SYSTEM_USERS, {method:'POST', body:JSON.stringify(body)}),
+  adminCreateUser: (body: AdminUserInput & {password:string}) => remoteHttpRequest<AdminUser>(API_ENDPOINTS.SYSTEM_USERS, {method:'POST', body:JSON.stringify(body)}),
   adminUpdateUser: (id:number, body:AdminUserInput) => remoteHttpRequest<AdminUser>(`/users/${id}`, {method:'PUT',body:JSON.stringify(body)}),
   adminUserStatus: (id:number,isActive:boolean) => remoteHttpRequest<AdminUser>(`/users/${id}/status`, {method:'PATCH',body:JSON.stringify({isActive})}),
   adminPassword: (id:number,password:string) => remoteHttpRequest<null>(`/users/${id}/password`, {method:'PATCH',body:JSON.stringify({password})}),
