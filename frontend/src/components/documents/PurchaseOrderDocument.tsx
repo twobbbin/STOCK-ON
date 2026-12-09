@@ -1,7 +1,6 @@
 import { inventoryService } from '../../services/inventoryService';
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Plus, Printer, Trash2 } from 'lucide-react';
-import { ApprovalStatusBadge } from '../common/StatusBadge';
 import {
   BusinessTeam,
   Item,
@@ -13,6 +12,8 @@ import {
 import { abdService } from '../../services/abdService';
 import { DocumentFinish, koreanAmount } from './DocumentFinish';
 import { ApprovalBox } from './ApprovalBox';
+import { useDepartmentPhone } from './useDepartmentPhone';
+import { documentApprovalStatus, purchaseProgressStatus } from './documentStatus';
 
 const TEAMS: BusinessTeam[] = ['생활용품사업팀', '화장품사업팀', '건강식품사업팀'];
 
@@ -138,6 +139,10 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
   };
 
   const isCreate = mode === 'create';
+  const createDepartmentPhone = useDepartmentPhone(isCreate, formTeam);
+  const departmentPhone = isCreate
+    ? createDepartmentPhone
+    : order?.departmentPhone || '미등록';
   const [stock, setStock] = useState<Record<string,number>|null>(null);
   useEffect(()=>{if(!isCreate)return;let live=true;inventoryService.getLots().then(r=>{const totals:Record<string,number>={};for(const l of r.data)totals[l.itemId]=(totals[l.itemId]??0)+l.quantity;if(live)setStock(totals);}).catch(()=>{if(live)setStock(null);});return ()=>{live=false;};},[isCreate]);
   const activeSupplier = isCreate
@@ -249,10 +254,18 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
                 <tr><th className="border border-slate-400 bg-[#F4F6F9] p-2 text-left">결재 방식</th><td colSpan={3} className="border border-slate-400 p-2">{(isCreate ? approvalRequestMode : order?.approvalRequestMode)==='EMERGENCY_PROXY'?'비상대결':'일반 결재'}</td></tr>
                 <tr>
                   <th className="bg-[#F4F6F9] border border-slate-400 px-3 py-2 text-left font-semibold text-slate-800">
-                    결재상태
+                    결재 상태
                   </th>
                   <td colSpan={3} className="border border-slate-400 px-3 py-2 font-medium text-slate-900">
-                    {isCreate ? '작성중 (미상신)' : order ? <ApprovalStatusBadge status={order.status} purchase textOnly /> : '-'}
+                    {documentApprovalStatus(order?.status, isCreate)}
+                  </td>
+                </tr>
+                <tr>
+                  <th className="bg-[#F4F6F9] border border-slate-400 px-3 py-2 text-left font-semibold text-slate-800">
+                    발주 진행 상태
+                  </th>
+                  <td colSpan={3} className="border border-slate-400 px-3 py-2 font-medium text-slate-900">
+                    {purchaseProgressStatus(order?.status, isCreate)}
                   </td>
                 </tr>
                 {(isCreate || order?.status === "PENDING") && <tr><th className="bg-[#F4F6F9] border border-slate-400 px-3 py-2 text-left">결재 예정 대상</th><td colSpan={3} className="border border-slate-400 px-3 py-2">{(isCreate ? approvalRequestMode : order?.approvalRequestMode) === 'EMERGENCY_PROXY' || (isCreate ? user.role === 'DEPT_MANAGER' : order?.requesterRole === 'ROLE_MANAGER') ? '총괄 책임자' : (isCreate || order?.requesterRole === 'ROLE_STAFF') ? '소속 부서 관리자' : '—'}</td></tr>}
@@ -260,10 +273,10 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({
             </table>
 
             <div className="grid grid-cols-2 gap-3 mb-6 text-xs">
-              <section className="border border-slate-400"><h3 className="bg-[#F4F6F9] p-2 font-bold border-b">발주처</h3><div className="p-3 space-y-2"><p>상호　주식회사 스톡온 유통</p><p>부서　{isCreate?formTeam:order?.team}</p><p>담당자　{isCreate?user.name:order?.requesterName}</p></div></section>
+              <section className="border border-slate-400"><h3 className="bg-[#F4F6F9] p-2 font-bold border-b">발주처</h3><div className="p-3 space-y-2"><p>상호　주식회사 스톡온 유통</p><p>부서　{isCreate?formTeam:order?.team}</p><p>담당자　{isCreate?user.name:order?.requesterName}</p><p>연락처　{departmentPhone}</p></div></section>
               <section className="border border-slate-400"><h3 className="bg-[#F4F6F9] p-2 font-bold border-b">공급처</h3><div className="p-3 space-y-2"><div>상호　{isCreate?<select required value={formSupplierId} disabled={submitting} onChange={e=>changeSupplier(e.target.value)} className="border p-1 max-w-full"><option value="">거래처 선택</option>{suppliers.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select>:order?.supplierName}</div>{isCreate&&formSupplierId&&<p className="text-xs text-slate-600">{mappingError|| (loadedSupplier!==formSupplierId?'취급 품목 조회 중':eligibleItems.length?'':'발주 가능한 취급 품목이 없습니다.')}</p>}<p>담당자　{activeSupplier?.contactName||'—'}</p><p>연락처　{activeSupplier?.contactPhone||'—'}</p></div></section>
             </div>
-            <div className="border border-slate-400 bg-[#F4F6F9] p-3 mb-6 text-right"><div className="flex justify-between items-center"><strong>총 발주금액</strong><strong className="text-xl text-[#1B365D]">{amount.toLocaleString()}원</strong></div><div className="text-xs mt-1">{koreanAmount(amount)}</div></div>
+            <div className="border border-slate-400 bg-[#F4F6F9] p-3 mb-6 text-right"><div className="flex justify-between items-center"><strong>총 발주금액</strong><strong className="text-xl text-[#1B365D]">{amount.toLocaleString()}원</strong></div><div className="text-xs mt-1">{koreanAmount(amount)}</div><div className="text-xs text-slate-600 mt-1">(부가세 포함)</div></div>
             {/* Section 2: Specification Table */}
             <div className="mb-6">
               <div className="flex items-center justify-between mb-1.5">

@@ -9,6 +9,7 @@ public record DepartmentResponse(
         Long departmentId,
         String deptCode,
         String deptName,
+        String phone,
         Boolean isActive,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
@@ -23,6 +24,7 @@ public record DepartmentResponse(
                 department.getDepartmentId(),
                 department.getDeptCode(),
                 department.getDeptName(),
+                department.getPhone(),
                 department.getIsActive(),
                 department.getCreatedAt(),
                 department.getUpdatedAt()

@@ -5,8 +5,7 @@ import jakarta.validation.constraints.*;
 
 public record UserCreateRequest(
 
-        @NotBlank(message = "로그인 아이디는 필수입니다.")
-        @Size(max = 50)
+        // 기존 요청 호환용: 서버에서 자동 발급
         String loginId,
 
         @NotBlank(message = "비밀번호는 필수입니다.")
@@ -17,8 +16,7 @@ public record UserCreateRequest(
         @Size(max = 50)
         String name,
 
-        @NotBlank(message = "사원번호는 필수입니다.")
-        @Size(max = 30)
+        // 기존 요청 호환용: 서버에서 자동 발급
         String employeeNo,
 
         @NotNull(message = "권한은 필수입니다.")

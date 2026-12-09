@@ -35,7 +35,7 @@ class InboundRollbackIntegrationTest {
     private Long dept, staff, manager, supplier, item, purchase, prItem, lot;
     private boolean safe;
     private final String key = "RB-" + UUID.randomUUID().toString().substring(0, 20);
-    private final String existing = key + "-A", fresh = key + "-B";
+    private final String existing = key + "-A";
 
     private Long number(String sql, Object... args) {
         return db.queryForObject(sql, Long.class, args);
@@ -88,11 +88,10 @@ class InboundRollbackIntegrationTest {
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
 
-    private InboundLotRequest line(String name, long qty) {
+    private InboundLotRequest line(long qty) {
         var line = new InboundLotRequest();
         line.setPrItemId(prItem);
         line.setItemId(item);
-        line.setLotNumber(name);
         line.setReceivedQty(qty);
         line.setManufactureDate(LocalDate.of(2026, 11, 20));
         line.setExpirationDate(LocalDate.of(2027, 11, 20));
@@ -102,15 +101,31 @@ class InboundRollbackIntegrationTest {
     @Test
     void rollsBackAllWritesWhenCompletionFails() {
         var request = new InboundCompleteRequest();
+        var sequenceBefore = db.queryForList(
+                "SELECT period_key, last_number FROM identifier_sequences WHERE sequence_type='LOT' ORDER BY period_key");
+
         request.setNote("입고 트랜잭션 롤백 검증");
-        request.setItems(List.of(line(existing, 4), line(fresh, 6)));
+        request.setItems(List.of(line(4), line(6)));
         doAnswer(invocation -> {
             assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
-            assertEquals(24L, number("SELECT quantity FROM inventory_lots WHERE lot_id=?", lot));
-            assertEquals(4L, number("SELECT version FROM inventory_lots WHERE lot_id=?", lot));
+            assertEquals(20L, number("SELECT quantity FROM inventory_lots WHERE lot_id=?", lot));
+            assertEquals(3L, number("SELECT version FROM inventory_lots WHERE lot_id=?", lot));
+            assertEquals(2L, number(
+                    "SELECT COUNT(*) FROM inventory_lots WHERE item_id=? AND lot_id<>? AND version=1",
+                    item, lot));
+
             assertEquals(1L, number(
-                    "SELECT COUNT(*) FROM inventory_lots WHERE item_id=? AND lot_number=? AND quantity=6 AND version=1",
-                    item, fresh));
+                    "SELECT COUNT(*) FROM inventory_lots WHERE item_id=? AND lot_id<>? AND quantity=4",
+                    item, lot));
+
+            assertEquals(1L, number(
+                    "SELECT COUNT(*) FROM inventory_lots WHERE item_id=? AND lot_id<>? AND quantity=6",
+                    item, lot));
+
+            assertEquals(2L, number(
+                    "SELECT COUNT(DISTINCT lot_number) FROM inventory_lots WHERE item_id=? AND lot_id<>? AND lot_number REGEXP '^LOT-[0-9]{6}-[0-9]{6}$'",
+                    item, lot));
+
             assertEquals(1L, number("SELECT COUNT(*) FROM inbound_receipts WHERE purchase_id=?", purchase));
             assertEquals(2L, number("SELECT COUNT(*) FROM inbound_receipt_items WHERE purchase_id=?", purchase));
             assertEquals(2L, number(
@@ -127,7 +142,7 @@ class InboundRollbackIntegrationTest {
             assertEquals(1L, number(
                     "SELECT COUNT(*) FROM purchase_requests WHERE purchase_id=? AND status='COMPLETED' AND completed_at IS NOT NULL",
                     purchase));
-            System.out.println("BEFORE ROLLBACK: existing=24/v4, new=6/v1, receipt=1, lines=2, movements=2, COMPLETED");
+            System.out.println("BEFORE ROLLBACK: existing=20/v3, new=4+6, receipt=1, lines=2, movements=2, COMPLETED");
             throw new IllegalStateException("TC38_FORCED_ROLLBACK");
         }).when(mapper).completePurchase(purchase);
         var error = assertThrows(IllegalStateException.class, () -> service.completeInbound(purchase, request));
@@ -136,13 +151,16 @@ class InboundRollbackIntegrationTest {
         assertFalse(TransactionSynchronizationManager.isActualTransactionActive());
         assertEquals(20L, number("SELECT quantity FROM inventory_lots WHERE lot_id=?", lot));
         assertEquals(3L, number("SELECT version FROM inventory_lots WHERE lot_id=?", lot));
-        assertEquals(0L, number("SELECT COUNT(*) FROM inventory_lots WHERE item_id=? AND lot_number=?", item, fresh));
+        assertEquals(0L, number("SELECT COUNT(*) FROM inventory_lots WHERE item_id=? AND lot_id<>?", item, lot));
         assertEquals(0L, number("SELECT COUNT(*) FROM inbound_receipts WHERE purchase_id=?", purchase));
         assertEquals(0L, number("SELECT COUNT(*) FROM inbound_receipt_items WHERE purchase_id=?", purchase));
         assertEquals(0L, number("SELECT COUNT(*) FROM inventory_movements WHERE item_id=?", item));
         assertEquals(1L, number(
                 "SELECT COUNT(*) FROM purchase_requests WHERE purchase_id=? AND status='APPROVED' AND completed_at IS NULL",
                 purchase));
+        assertEquals(sequenceBefore, db.queryForList(
+                "SELECT period_key, last_number FROM identifier_sequences WHERE sequence_type='LOT' ORDER BY period_key"));
+
         System.out.println("AFTER ROLLBACK: existing=20/v3, new=0, receipt=0, lines=0, movements=0, APPROVED");
     }
 

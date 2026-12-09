@@ -15,6 +15,7 @@
         <result property="requestNo" column="request_no"/>
         <result property="departmentId" column="department_id"/>
         <result property="departmentName" column="department_name"/>
+        <result property="departmentPhone" column="department_phone"/>
         <result property="requesterId" column="requester_id"/>
         <result property="requesterName" column="requester_name"/>
         <result property="approverId" column="approver_id"/>
@@ -68,6 +69,7 @@
         o.request_no,
         o.department_id,
         d.dept_name AS department_name,
+        d.phone AS department_phone,
         o.requester_id,
         requester.name AS requester_name, requester.role AS requester_role, CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN 'EMERGENCY_PROXY' ELSE 'NORMAL' END AS approval_request_mode, CASE WHEN (BINARY LEFT(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ')) = BINARY '[STOCKON:비상대결:v1] ' AND LOCATE(CHAR(10), o.usage_purpose) > CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1) THEN SUBSTRING(o.usage_purpose, CHAR_LENGTH('[STOCKON:비상대결:v1] ') + 1, LOCATE(CHAR(10), o.usage_purpose) - CHAR_LENGTH('[STOCKON:비상대결:v1] ') - 1) ELSE NULL END AS emergency_reason,
         o.approver_id,

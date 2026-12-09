@@ -1,5 +1,7 @@
 import { DocumentFinish } from './DocumentFinish';
 import { ApprovalBox } from './ApprovalBox';
+import { useDepartmentPhone } from './useDepartmentPhone';
+import { documentApprovalStatus, outboundProgressStatus } from './documentStatus';
 import { ApprovalStatusBadge } from '../common/StatusBadge';
 import React, { useState } from 'react';
 import {
@@ -163,6 +165,11 @@ export const RemoteOutboundRequestDocument:
     props.mode === 'create'
       ? props.departmentName
       : props.request.departmentName;
+
+  const createDepartmentPhone = useDepartmentPhone(isCreate, departmentName);
+  const departmentPhone = isCreate
+    ? createDepartmentPhone
+    : request?.departmentPhone || '미등록';
 
   const [approvalRequestMode,setApprovalRequestMode]=useState<'NORMAL'|'EMERGENCY_PROXY'>('NORMAL');
   const [emergencyReason,setEmergencyReason]=useState('');
@@ -609,6 +616,13 @@ export const RemoteOutboundRequestDocument:
               </tr>
 
               <tr>
+                <th className={labelClass}>부서 연락처</th>
+                <td colSpan={3} className={cellClass}>
+                  {departmentPhone}
+                </td>
+              </tr>
+
+              <tr>
                 <th className={labelClass}>
                   출고 목적 {isCreate && <span className="text-red-600">*</span>}
                 </th>
@@ -643,15 +657,7 @@ export const RemoteOutboundRequestDocument:
                 </th>
 
                 <td className={cellClass}>
-                  {request ? (
-                    <OutboundStatusBadge
-                      status={request.status}
-                    />
-                  ) : (
-                    <span className="text-slate-500">
-                      작성 중
-                    </span>
-                  )}
+                  {documentApprovalStatus(request?.status, isCreate)}
                 </td>
 
                 <th className={labelClass}>
@@ -660,6 +666,15 @@ export const RemoteOutboundRequestDocument:
 
                 <td className={cellClass}>
                   {request?.approverName ?? '-'}
+                </td>
+              </tr>
+
+              <tr>
+                <th className={labelClass}>
+                  출고 진행 상태
+                </th>
+                <td colSpan={3} className={cellClass}>
+                  {outboundProgressStatus(request?.status, isCreate)}
                 </td>
               </tr>
 

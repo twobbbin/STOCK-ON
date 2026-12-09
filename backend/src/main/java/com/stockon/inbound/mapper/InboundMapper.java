@@ -13,7 +13,6 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -146,29 +145,7 @@ public interface InboundMapper {
     )
     int insertReceipt(InboundReceiptHeader receipt);
 
-    // 기존 날짜 컬럼을 이용한 LOT 조회
-    // NULL 날짜도 동일한 값으로 비교
-    @Select("""
-        SELECT
-            lot_id AS lotId,
-            item_id AS itemId,
-            lot_number AS lotNumber,
-            manufacture_date AS manufactureDate,
-            expiration_date AS expirationDate,
-            quantity AS quantity,
-            version AS version
-        FROM inventory_lots
-        WHERE item_id = #{itemId}
-          AND lot_number = #{lotNumber}
-        FOR UPDATE
-        """)
-    InventoryLotInfo findLotForUpdate(
-        @Param("itemId") Long itemId,
-        @Param("lotNumber") String lotNumber,
-        @Param("manufactureDate") LocalDate manufactureDate,
-        @Param("expirationDate") LocalDate expirationDate
-    );
-
+    // 신규 LOT 등록
     @Insert("""
         INSERT INTO inventory_lots (
             item_id,

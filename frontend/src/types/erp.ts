@@ -165,6 +165,7 @@ export interface PurchaseOrderLine {
 }
 
 export interface PurchaseOrder {
+  departmentPhone?: string | null;
   approvalRequestMode?: 'NORMAL' | 'EMERGENCY_PROXY';
   emergencyReason?: string | null;
   requesterRole?: string;
@@ -332,6 +333,7 @@ export interface AdminUser {
 }
 
 export interface AdminDepartment {
+  phone: string | null;
   departmentId: number;
   deptCode: string;
   deptName: string;
@@ -342,7 +344,6 @@ export interface AdminDepartment {
 
 export interface AdminUserInput {
   name: string;
-  employeeNo: string;
   role: AdminRole;
   departmentId: number | null;
 }

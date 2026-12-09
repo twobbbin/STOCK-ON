@@ -98,6 +98,7 @@ public class PurchaseRequestDto {
         private String id;
         private String poNo;
         private String team;
+        private String departmentPhone;
         private String approvalRequestMode;
         private String emergencyReason;
         private String supplierId;

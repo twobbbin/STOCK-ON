@@ -13,6 +13,7 @@ public class OutboundResponse {
 
     private Long departmentId;
     private String departmentName;
+    private String departmentPhone;
 
     private Long requesterId;
     private String requesterName;

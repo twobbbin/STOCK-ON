@@ -7,6 +7,7 @@ CREATE TABLE departments (
  department_id BIGINT AUTO_INCREMENT PRIMARY KEY,
  dept_code VARCHAR(30) NOT NULL UNIQUE,
  dept_name VARCHAR(100) NOT NULL UNIQUE,
+ phone VARCHAR(30) NULL,
  is_active BOOLEAN NOT NULL DEFAULT TRUE,
  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
@@ -161,6 +162,7 @@ CREATE TABLE inventory_lots (
  version INT NOT NULL DEFAULT 0,
  FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT,
  UNIQUE (item_id,lot_number),
+ UNIQUE KEY uk_inventory_lot_number (lot_number),
  UNIQUE (lot_id,item_id),
  CHECK (quantity >= 0 AND version >= 0),
  CHECK (manufacture_date IS NULL OR expiration_date IS NULL OR expiration_date >= manufacture_date),
@@ -284,6 +286,14 @@ CREATE TABLE supplier_items (
  CONSTRAINT fk_supplier_items_item FOREIGN KEY (item_id) REFERENCES items(item_id) ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE identifier_sequences (
+    sequence_type VARCHAR(20) NOT NULL,
+    period_key VARCHAR(10) NOT NULL,
+    last_number BIGINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (sequence_type, period_key),
+    CHECK (last_number >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- 생성 결과 확인
 SHOW TABLES;
 SELECT COUNT(*) AS table_count FROM information_schema.tables WHERE table_schema=DATABASE() AND table_type='BASE TABLE';
@@ -293,5 +303,5 @@ SELECT * FROM departments;
 -- 발주 금액 및 전량 입고 합계 검증, LOT 유효기간/FEFO/FIFO,
 -- 수불 수량과 원본 상세 일치, version 조건부 갱신, 전체 트랜잭션.
 -- 실사 차이가 0이면 수불 이력 생성하지 않음.
--- 동일 LOT 재입고 시 기존 LOT의 날짜 일치 검증 및 version 증가.
+-- 입고 상세별 신규 LOT 번호 자동 발급 및 기존 LOT 보존.
 -- 비밀번호는 BCrypt 해시만 저장하고 감사 로그에서 비밀번호/토큰 제외.

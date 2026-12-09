@@ -32,3 +32,23 @@
   .stockon-paper tfoot { display: table-row-group; }
   body:has(.stockon-paper) .overflow-x-auto { overflow: visible !important; }
 }
+
+
+/* Document print layout optimization */
+@media print {
+  .stockon-paper tr.hidden {
+    display: none !important;
+  }
+
+  .stockon-paper .break-inside-avoid {
+    margin-top: 12px !important;
+  }
+
+  .stockon-paper .break-inside-avoid .space-y-3 {
+    margin-bottom: 12px !important;
+  }
+
+  .stockon-paper .break-inside-avoid .space-y-3 > * + * {
+    margin-top: 6px !important;
+  }
+}

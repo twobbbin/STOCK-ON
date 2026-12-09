@@ -9,8 +9,7 @@ public record UserUpdateRequest(
         @Size(max = 50)
         String name,
 
-        @NotBlank(message = "사원번호는 필수입니다.")
-        @Size(max = 30)
+        // 기존 요청 호환용: 수정 시 사용하지 않음
         String employeeNo,
 
         @NotNull(message = "권한은 필수입니다.")
